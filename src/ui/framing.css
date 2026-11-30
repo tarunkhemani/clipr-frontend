@@ -1,0 +1,42 @@
+.framing-editor { --framing-text:#ececec; --framing-muted:#b5b5b5; --framing-rule:#454545; --framing-active:#c8f000; color:var(--framing-text); font:14px/1.55 'Segoe UI',sans-serif; max-width:980px; margin:24px auto; }
+.framing-editor h1 { font:36px 'Bebas Neue','Arial Narrow',sans-serif; letter-spacing:.04em; margin-bottom:8px; }
+.framing-editor h2 { font-size:20px; margin:0 0 8px; }
+.framing-editor button,.framing-editor input,.framing-editor select { font:inherit; }
+.framing-editor button { color:var(--framing-text); background:#171717; border:1px solid var(--framing-rule); border-radius:4px; padding:10px 12px; min-height:44px; cursor:pointer; }
+.framing-editor button:disabled { color:#9c9c9c; cursor:default; }
+.framing-editor button:focus-visible,.framing-editor input:focus-visible,.framing-editor select:focus-visible { outline:2px solid var(--framing-active); outline-offset:3px; }
+.framing-editor .framing-primary { background:var(--framing-active); border-color:var(--framing-active); color:#080808; font-weight:600; }
+.framing-editor .framing-primary:disabled { background:#333; border-color:#555; color:#aaa; }
+.framing-muted { color:var(--framing-muted); font-size:13px; }
+.framing-error { color:#ffb894; overflow-wrap:anywhere; }
+.framing-saved { color:#b5e3b4; }
+.framing-comparison { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; align-items:start; margin:20px 0; }
+.framing-comparison figure { margin:0; min-width:0; }
+.framing-comparison figcaption { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 12px; margin-bottom:8px; font-weight:600; }
+.framing-comparison figcaption span,.framing-comparison output { color:var(--framing-muted); font-weight:400; font:12px/1.7 Consolas,monospace; }
+.framing-original,.framing-portrait { position:relative; background:#000; border:1px solid var(--framing-rule); line-height:0; overflow:hidden; }
+.framing-original video { display:block; width:100%; }
+.framing-portrait { max-width:270px; margin:auto; }
+.framing-portrait video { display:block; width:100%; }
+.framing-portrait canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none; }
+.framing-crop-guide,.framing-region-guide { box-sizing:border-box; position:absolute; pointer-events:none; border:2px solid var(--framing-active); }
+.framing-region-guide { border-color:#8bcbc1; background:rgba(139,203,193,.12); }
+.framing-transport,.framing-actions { display:flex; gap:8px; flex-wrap:wrap; margin:14px 0; }
+.framing-seek { display:block; padding:12px 0; border-top:1px solid var(--framing-rule); }
+.framing-seek output { float:right; font-family:Consolas,monospace; }
+.framing-editor input[type=range] { display:block; width:100%; min-height:32px; margin:4px 0; accent-color:var(--framing-active); }
+.framing-editor label { display:block; }
+.framing-editor select,.framing-editor input[type=number] { display:block; width:100%; box-sizing:border-box; color:var(--framing-text); background:#171717; border:1px solid var(--framing-rule); border-radius:4px; padding:10px; min-height:44px; margin:6px 0 14px; }
+.framing-shot-choice { display:flex; align-items:end; gap:16px; flex-wrap:wrap; }
+.framing-shot-choice label { flex:1 1 240px; }
+.framing-shot-choice button { margin-bottom:14px; }
+.framing-controls,.framing-mark { border:1px solid var(--framing-rule); border-radius:4px; padding:16px; min-width:0; margin:16px 0; }
+.framing-controls legend,.framing-mark legend { padding:0 8px; font-weight:600; }
+.framing-crop-controls label { margin:12px 0; }
+.framing-crop-controls output { float:right; color:#8bcbc1; font-family:Consolas,monospace; }
+.framing-keyframes { display:flex; gap:6px; flex-wrap:wrap; margin:14px 0; }
+.framing-keyframes button[aria-pressed=true] { border-color:#8bcbc1; box-shadow:inset 0 -2px 0 #8bcbc1; }
+.framing-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 12px; }
+.framing-export { border-top:1px solid var(--framing-rule); margin-top:24px; padding-top:20px; }
+@media(max-width:600px) { .framing-comparison { grid-template-columns:minmax(0,1fr); gap:16px; } .framing-portrait { max-width:180px; } .framing-controls,.framing-mark { padding:12px; } .framing-fields { grid-template-columns:minmax(0,1fr); } .framing-editor h1 { font-size:30px; } }
+@media(prefers-reduced-motion:reduce) { .framing-editor * { transition:none!important; scroll-behavior:auto; } }

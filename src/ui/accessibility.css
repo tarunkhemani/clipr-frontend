@@ -1,0 +1,69 @@
+/* Shared controls retain Clipr's palette across forms, navigation and playback. */
+:root { color-scheme: dark; }
+:where(button, a, input, textarea, select, summary, video):focus-visible {
+  outline: 2px solid #c8f000 !important;
+  outline-offset: 4px;
+}
+button, select, input:not([type="checkbox"]), summary { min-height: 44px; }
+button, a, label, p, h1, h2, h3 { overflow-wrap: anywhere; }
+button { max-width: 100%; }
+button:disabled { cursor: default; }
+button:not(:disabled):hover, a:hover { opacity: 1; }
+input::placeholder, textarea::placeholder { color: #b0b0b0; opacity: 1; }
+fieldset { border: 0; min-width: 0; }
+legend { float: left; width: 100%; }
+legend + * { clear: both; }
+.skip-link { position: absolute; left: 16px; top: -100px; z-index: 10; background: #c8f000; color: #080808; padding: 14px 18px; font: 16px 'Segoe UI', sans-serif; }
+.skip-link:focus { top: 12px; }
+.app-nav a { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.app-header, .app-main, .app-footer { background: #080808; }
+.app-nav a[aria-current] { box-shadow: inset 0 -3px 0 currentColor; }
+.creation-form label, .creation-form legend { display: block; }
+.creation-form input, .creation-form select { min-width: 0; }
+.creation-form input[aria-invalid="true"], .creation-form textarea[aria-invalid="true"] { border-color: #ffb894 !important; }
+.clip-preferences { max-width: 700px; margin: 24px auto 18px; padding: 0; text-align: left; color: #b0b0b0; font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-preferences legend { color: #fff; margin-bottom: 10px; }
+.clip-preferences label { margin-bottom: 6px; }
+.clip-preferences textarea { margin-bottom: 12px !important; }
+.clip-preference-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 12px; }
+.clip-preference-limits input, .clip-preference-limits select { width: 100%; box-sizing: border-box; }
+.clip-preferences p { margin-top: 10px; }
+.clip-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.clip-limit-error { color: #ffb894; }
+.clip-card blockquote, .clip-card li { overflow-wrap: anywhere; }
+.template-choice { position: relative; }
+.template-selection { display: block; min-height: 20px; color: #c8f000; font: 12px/1.5 'Courier New', monospace; margin-top: 8px; }
+.project-upload label, .voice-select > label { display: block; margin-bottom: 8px; }
+.project-upload input::file-selector-button { min-height: 36px; color: #f5f5f0; background: #242424; border: 1px solid #686868; border-radius: 3px; margin-right: 10px; padding: 6px 10px; }
+.project-heading { color: #b0b0b0; font: 16px/1.5 'Segoe UI', sans-serif; margin: 0 0 12px; }
+.project-title-field input, .project-job-choice select, .project-upload input { border-color: #686868; }
+.project-back { display: inline-flex; align-items: center; min-height: 44px; }
+.project-button.subtle { border-color: #686868; }
+.player-review .player-word { min-width: 24px; min-height: 32px; }
+.player-caption-choice label, .player-transcript-heading label { min-height: 44px; }
+.player-review input[type="checkbox"] { width: 18px; height: 18px; flex-shrink: 0; }
+.player-review input[type="range"] { min-height: 44px; }
+.player-review .player-phrase-time { min-height: 32px; }
+.player-transcript-scroll { padding: 5px; }
+.player-modes, .player-filmstrip { padding: 4px; }
+.player-screen:focus-within { outline: 2px solid #c8f000; outline-offset: 4px; }
+@media (max-width: 580px) {
+  .app-header { padding: 28px 16px 0 !important; }
+  .app-nav { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px !important; }
+  .app-nav a { padding: 12px 8px !important; font-size: 13px !important; letter-spacing: .04em !important; }
+  .app-main { padding: 28px 16px 44px !important; }
+  .app-footer { padding: 24px 16px !important; letter-spacing: .06em !important; line-height: 1.7; }
+  .clip-input-row { flex-direction: column; align-items: stretch; }
+  .clip-input-row input { width: 100%; }
+  .template-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .creation-options > div { flex: 1 1 100% !important; min-width: 0 !important; }
+  .clip-card { padding: 20px 12px !important; }
+  .job-actions > button { flex-grow: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  :where(button, a, input, textarea, select, summary, video):focus-visible { outline-color: Highlight !important; }
+  .template-choice[aria-pressed="true"], .player-modes button[aria-pressed="true"] { border: 3px solid Highlight !important; }
+}

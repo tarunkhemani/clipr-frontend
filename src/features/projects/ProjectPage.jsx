@@ -1,0 +1,116 @@
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createProjectClient } from "../../projectClient.js";
+import { navigateProject, newProjectHref, projectHref } from "../../projectRoutes.js";
+import { useProjectDraft } from "../../hooks/useProjectDraft.js";
+import { useJob } from "../../useJob.js";
+import { ClipExtractor } from "../clips/ClipExtractor.jsx";
+import { ShortsCreator } from "../shorts/ShortsCreator.jsx";
+import { ScriptToVideo } from "../script/ScriptToVideo.jsx";
+import { DraftStatus } from "./DraftStatus.jsx";
+import { RouteLink } from "./RouteLink.jsx";
+import { useCapabilities } from "../../hooks/useCapabilities.js";
+import { creationAvailable } from "../../api/capabilities.js";
+import { CapabilityNotice } from "../../components/CapabilityNotice.jsx";
+
+const ClipReviewPage = lazy(() => import("../clips/ClipReviewPage.jsx"));
+const FramingPage = lazy(() => import("../framing/FramingPage.jsx"));
+
+const scopes = { clips: "/process", template: "/create-short", story: "/script-to-video" };
+const workflows = { clips: "clip_extraction", template: "template_video", story: "script_video" };
+const labels = { clips: "Clips", template: "Short", story: "Script video" };
+
+function ProjectEditor({ route, workspace }) {
+  const projectId = route.projectId, kind = workspace.draft.kind;
+  const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId });
+  const capabilities = useCapabilities();
+  const [history, setHistory] = useState({ loading: true, jobs: [], error: "" });
+  const [retry, setRetry] = useState(0);
+  const [preparing, setPreparing] = useState(false);
+  const submission = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    let active = true, timedOut = false;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => { timedOut = true; controller.abort(); }, 30000);
+    setHistory(value => ({ ...value, loading: true, error: "" }));
+    const api = createProjectClient();
+    Promise.all([api.jobs(projectId, controller.signal), route.jobId ? api.job(route.jobId, controller.signal) : null]).then(async ([jobs, selected]) => {
+      if (!active) return;
+      if (jobs.some(job => job.project_id !== projectId) || (selected && (selected.project_id !== projectId || selected.kind !== workflows[kind]))) {
+        throw new Error("This saved job belongs to another project.");
+      }
+      const choices = jobs.filter(job => job.kind === workflows[kind]);
+      if (selected && !choices.some(job => job.id === selected.id)) choices.unshift(selected);
+      setHistory({ loading: false, jobs: choices, error: "" });
+      if (!route.draftView && (selected || choices[0])) await feedback.client.observe(selected || choices[0]);
+    }).catch(error => {
+      if (active && (error.name !== "AbortError" || timedOut)) setHistory(value => ({ ...value, loading: false,
+        error: timedOut ? "Loading saved jobs timed out. Retry to reconnect." : error.message }));
+    }).finally(() => clearTimeout(deadline));
+    return () => { active = false; clearTimeout(deadline); controller.abort(); };
+  }, [projectId, kind, route.jobId, route.draftView, retry, feedback.client]);
+
+  const savedJobs = history.jobs.map(job => job.id === feedback.details.record?.id ? feedback.details.record : job);
+  const running = savedJobs.find(job => job.state === "queued" || job.state === "running");
+  const uploaded = Boolean(workspace.draft.source_asset_id);
+  const disabled = preparing || history.loading || Boolean(history.error) || (route.draftView && Boolean(running)) ||
+    feedback.submitting || feedback.canRecover || workspace.loading || !workspace.workspace || Boolean(workspace.conflict) ||
+    capabilities.loading || Boolean(capabilities.error) || !creationAvailable(capabilities.data, kind, uploaded);
+  const submit = async sourceJobId => {
+    if (submission.current || disabled || (sourceJobId && running)) return;
+    submission.current = true;
+    setPreparing(true);
+    try {
+      const saved = await workspace.client.flush();
+      if (!saved || !mounted.current) return;
+      await feedback.client.submitProject(saved.project.current_revision, sourceJobId);
+      if (!mounted.current) return;
+      const job = feedback.client.getState().job;
+      if (job && job.job_id !== sourceJobId) {
+        await workspace.client.load();
+        if (mounted.current) navigateProject(projectHref(projectId, { jobId: job.job_id }), { replace: true });
+      }
+    } finally { submission.current = false; if (mounted.current) setPreparing(false); }
+  };
+  const feature = { workspace, feedback: { ...feedback, submitting: feedback.submitting || preparing }, disabled, onSubmit: submit,
+    onOpenFraming: (clip, job, timeUs) => navigateProject(projectHref(projectId, { jobId: job.job_id,
+      framingAssetId: clip.asset_id, cutId: clip.recommendation.cut_id, timeUs })),
+    onReselect: running ? undefined : submit,
+    onReset: () => navigateProject(newProjectHref(kind)), onEditDraft: () => navigateProject(projectHref(projectId, { draftView: true })) };
+  return <>
+    <h1 className="project-heading">{labels[kind]} project</h1>
+    <div className="project-toolbar"><div className="project-title-field"><label htmlFor="project-name">Project name</label>
+      <input id="project-name" maxLength={120} value={workspace.name} onChange={event => workspace.client.edit({ name: event.target.value })} /></div>
+      <RouteLink className="project-back" href="/">← All projects</RouteLink></div>
+    <DraftStatus workspace={workspace} />
+    <CapabilityNotice capabilities={capabilities} kind={kind} job={feedback.job} uploaded={uploaded} />
+    {history.error && <div className="project-notice" role="alert"><p>{history.error}</p><button className="project-button" onClick={() => setRetry(value => value + 1)}>Retry loading saved jobs</button></div>}
+    {history.loading && <p className="project-muted" role="status">Loading saved jobs…</p>}
+    {savedJobs.length > 0 && <div className="project-job-choice"><label htmlFor="saved-job">Open</label><select id="saved-job" value={route.draftView ? "draft" : route.jobId || feedback.job?.job_id || savedJobs[0].id}
+      onChange={event => navigateProject(projectHref(projectId, event.target.value === "draft" ? { draftView: true } : { jobId: event.target.value }))}>
+      <option value="draft">Saved draft</option>{savedJobs.map(job => <option key={job.id} value={job.id}>Revision {job.revision} · {job.state}</option>)}
+    </select></div>}
+    {route.draftView && running && <p className="project-notice">This project is processing. <RouteLink href={projectHref(projectId, { jobId: running.id })}>View the saved job</RouteLink></p>}
+    {kind === "clips" && <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} />}
+    {kind === "template" && <ShortsCreator {...feature} />}
+    {kind === "story" && <ScriptToVideo {...feature} />}
+  </>;
+}
+
+export function ProjectPage({ route, onKindChange }) {
+  const workspace = useProjectDraft(route.projectId);
+  useEffect(() => {
+    if (workspace.draft) onKindChange?.({ id: route.projectId, kind: workspace.draft.kind });
+  }, [route.projectId, workspace.draft?.kind, onKindChange]);
+  if (route.framingAssetId) return <Suspense fallback={<p role="status">Opening captured framing…</p>}>
+    <FramingPage route={route} onSaved={() => workspace.client.load()} />
+  </Suspense>;
+  if (route.clipReview) return <Suspense fallback={<p role="status">Opening saved source…</p>}>
+    <ClipReviewPage key={`${route.jobId}:${route.clipReview}`} route={route} onSaved={() => workspace.client.load()} />
+  </Suspense>;
+  if (!workspace.draft) return <section className="project-empty" aria-live="polite">
+    <h1>{workspace.loading ? "Loading project…" : "Project could not be loaded"}</h1><DraftStatus workspace={workspace} /><RouteLink href="/">Back to projects</RouteLink>
+  </section>;
+  return <ProjectEditor key={`${route.projectId}:${route.jobId || "latest"}:${route.draftView}`} route={route} workspace={workspace} />;
+}
