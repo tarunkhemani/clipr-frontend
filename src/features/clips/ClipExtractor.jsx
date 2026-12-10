@@ -58,6 +58,8 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
   const record = feedback.details?.record;
   const failedRender = job?.source_asset_id && record && record.id === job.job_id &&
     record.stages.some(stage => stage.name === "render" && stage.state === "failed");
+  const unverifiedCuts = job?.error_detail?.code === "unverified_clip_suggestions" ||
+    (record?.id === job?.job_id && record?.errors?.some(error => error.code === "unverified_clip_suggestions"));
 
   return (
     <div>
@@ -142,7 +144,7 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
               {job.clips.length > 0 && <p className="job-muted">Open Review cut to add or remove gameplay for an individual clip.</p>}
             </div>
             <button style={s.btnOutline} onClick={reset}>← NEW VIDEO</button>
-            {!upload && onReselect && (noCandidates || failedRender || job.clips.some(clip => clip.selection_method === "transcript_draft")) &&
+            {!upload && onReselect && (noCandidates || failedRender || unverifiedCuts || job.clips.some(clip => clip.selection_method === "transcript_draft")) &&
               <button className="job-button" disabled={disabled} onClick={() => onReselect(job.job_id)}>
                 {failedRender ? "Retry from saved video" : "Run selection again"}
               </button>}
