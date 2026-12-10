@@ -154,6 +154,10 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
       return request(`/projects/${id(projectId)}/jobs${query.size ? `?${query}` : ""}`, "Job[]", { signal });
     },
     job: (jobId, signal) => request(`/jobs/${id(jobId)}`, "Job", { signal }),
+    clipOutput: (jobId, assetId, signal) => request(`/jobs/${id(jobId)}/outputs/${id(assetId)}/options`, "ClipOutput", { signal }),
+    changeClipOutput: (jobId, assetId, options, signal) => request(`/jobs/${id(jobId)}/outputs/${id(assetId)}/options`, "ClipOutput", {
+      method: "POST", body: checked("ClipOutputOptions", options), signal,
+    }),
     playback: (jobId, assetId, revision, signal) => {
       if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("Invalid playback revision.");
       return request(`/jobs/${id(jobId)}/outputs/${id(assetId)}/playback?revision=${revision}`, "PlaybackManifest", { signal });

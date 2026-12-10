@@ -1,10 +1,10 @@
 import { styles as s } from "../../ui/styles.js";
-import { VideoPlayer } from "../../components/VideoPlayer.jsx";
+import { ClipResultPlayer } from "./ClipResultPlayer.jsx";
 import { formatTime } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
-export function ClipCard({ clip, job, onEditDraft, onOpenFraming }) {
+export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
   const recommendation = clip.recommendation;
   const draft = clip.selection_method === "transcript_draft";
   const singlePass = ["model_transcript", "model_shortlist"].includes(clip.selection_method);
@@ -19,8 +19,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming }) {
           : <span style={{ ...s.scoreBadge, color: scoreColor, borderColor: scoreColor }}>Score {clip.viral_score}/10</span>}
       </div>
       <h2 style={s.clipTitle}>{clip.title}</h2>
-      <VideoPlayer job={job} assetId={clip.asset_id} title={"Clip " + clip.clip_number + " preview"}
-        downloadName={"clip_" + clip.clip_number + ".mp4"} downloadLabel="↓ DOWNLOAD" onEditDraft={onEditDraft}
+      <ClipResultPlayer key={job.job_id + ":" + clip.asset_id} job={job} clip={clip} onEditDraft={onEditDraft} onSaved={onSaved}
         onOpenFraming={recommendation && onOpenFraming ? timeUs => onOpenFraming(clip, job, timeUs) : undefined} />
       <div style={s.metaLabel}>{recommendation ? "SPOKEN OPENING" : "OPENING HOOK"}</div>
       <blockquote style={s.hookText}>“{recommendation?.opening.text ?? clip.hook}”</blockquote>
@@ -37,7 +36,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming }) {
       </> : !draft && <p className="job-muted">{singlePass ? "Selected in one transcript review."
         : "The score is an editorial suggestion. Audience response has not been measured."}</p>}
       <div style={s.cardBottom}>
-        <div style={s.duration}>{clip.duration}s</div>
+        <div style={s.duration}>{Number(clip.duration.toFixed(2))}s</div>
         {recommendation && <span className="job-muted">Source {formatTime(recommendation.source.start_us)} – {formatTime(recommendation.source.end_us)}</span>}
         {job.project_id && clip.asset_id && <RouteLink className="project-back"
           href={projectHref(job.project_id, { jobId: job.job_id, clipReview: clip.asset_id })}>Review cut</RouteLink>}

@@ -7,11 +7,12 @@ import { PlaybackReview } from "./PlaybackReview.jsx";
 const previewStyle = { margin: "20px auto", maxWidth: "640px", color: "#bdbdbd", font: "12px 'Courier New', monospace", lineHeight: 1.6 };
 
 export function VideoPlayer({ job, assetId, title = "Video preview", downloadName = "clipr_video.mp4",
-  downloadLabel = "↓ DOWNLOAD VIDEO", onEditDraft, onOpenFraming }) {
+  downloadLabel = "↓ DOWNLOAD VIDEO", hideDownload = false, originalPreview = false, rememberPosition = false, onEditDraft, onOpenFraming }) {
   const jobId = job.job_id, projectId = job.project_id, revision = job.revision;
   const [version, setVersion] = useState(0);
   const [state, setState] = useState({});
   const client = useRef(null);
+  const position = useRef(null);
   const request = useRef(null), download = useRef(null), busy = useRef(false), visibleKey = useRef("");
   if (!client.current) client.current = createResultPlayerClient();
   const key = `${jobId}:${projectId}:${revision}:${assetId || ""}:${version}`;
@@ -61,13 +62,13 @@ export function VideoPlayer({ job, assetId, title = "Video preview", downloadNam
   const available = current.media && (!current.error || current.code === "playback_failed");
   return (
     <div style={previewStyle} aria-busy={Boolean(current.loading)}>
-      <p>{title} · Revision {revision}</p>
+      <p>{title} · {originalPreview ? "Original MP4 · " : ""}Revision {revision}</p>
       {current.loading && <p role="status">Loading preview…</p>}
       {current.media && !current.error && (
         <PlaybackReview key={key} media={current.media} jobId={jobId} projectId={projectId} revision={revision}
-          title={title} onExactError={() => checkFile(false)} onOpenFraming={onOpenFraming} />
+          title={title} onExactError={() => checkFile(false)} onOpenFraming={onOpenFraming} position={rememberPosition ? position : undefined} />
       )}
-      {available && <div className="job-actions" style={{ justifyContent: "center" }}>
+      {available && !hideDownload && <div className="job-actions" style={{ justifyContent: "center" }}>
         <a ref={download} href={current.media.downloadUrl} download={downloadName} style={{ display: "none" }} aria-hidden="true" tabIndex={-1}>Download verified output</a>
         <button style={s.btnPrimary} disabled={current.downloading || current.checkingFile} onClick={() => checkFile(true)}>
           {current.downloading ? "CHECKING DOWNLOAD…" : downloadLabel}

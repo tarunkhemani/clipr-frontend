@@ -57,6 +57,21 @@ test("interactive preparation checks video membership, metadata and content befo
   assert.deepEqual(calls, [["prepare", jobId, assetId, 2, signal], ["asset", cleanId], ["content", cleanId, signal, "video"]]);
 });
 
+test("cold previews get the configured execution budget and saved previews use a media read", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const client = createPlaybackClient({ projectClient: {
+    limits: async () => { calls++; return { execution_timeout_seconds: 600 }; },
+  } });
+  assert.equal(await client.timeoutForPreview(manifest, controller.signal), 630000);
+  assert.equal(await client.timeoutForPreview({ ...manifest, clean_asset_id: cleanId }, controller.signal), 30000);
+  assert.equal(calls, 1);
+  const older = createPlaybackClient({ projectClient: { limits: async () => { throw new Error("Unavailable"); } } });
+  assert.equal(await older.timeoutForPreview(manifest, controller.signal), 1830000);
+  controller.abort();
+  await assert.rejects(older.timeoutForPreview(manifest, controller.signal), { name: "AbortError" });
+});
+
 test("missing/expired previews never fetch bytes or hide the separately checked exact output", async () => {
   for (const [availability, code] of [["missing", "asset_missing"], ["expired", "asset_expired"], ["expiring", "asset_expired"]]) {
     const client = createPlaybackClient({ projectClient: { asset: async id => ({ id, metadata: { kind: "video" }, availability }),

@@ -77,14 +77,16 @@ function Thumbnails({ manifest, client, onSeek }) {
   </div>;
 }
 
-export function PlaybackReview({ media, jobId, projectId, revision, title, onExactError, onOpenFraming }) {
+export function PlaybackReview({ media, jobId, projectId, revision, title, onExactError, onOpenFraming, position }) {
   const [info, setInfo] = useState({ loading: true }), [version, setVersion] = useState(0);
   const [preview, setPreview] = useState({}), [mode, setMode] = useState("exact");
-  const [timeUs, setTimeUs] = useState(0), [ready, setReady] = useState(false), [captionsOn, setCaptionsOn] = useState(true);
+  const [timeUs, setTimeUs] = useState(0), [ready, setReady] = useState(false), [previewCaptions, setCaptionsOn] = useState(null);
   const [trackUrl, setTrackUrl] = useState(""), [playNotice, setPlayNotice] = useState("");
-  const video = useRef(null), track = useRef(null), client = useRef(null), request = useRef(null), pending = useRef(null), mounted = useRef(true);
+  const video = useRef(null), track = useRef(null), client = useRef(null), request = useRef(null);
+  const pending = useRef(position?.current ?? null), mounted = useRef(true);
   const modeIntent = useRef(0);
   const captionChoice = useRef(null);
+  const captionsOn = previewCaptions ?? (Boolean(info.manifest?.captions) && info.manifest.captions_burned !== false);
   captionChoice.current = { mode, on: captionsOn };
   const sliderId = useId(), captionId = useId();
   if (!client.current) client.current = createPlaybackClient();
@@ -127,8 +129,15 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
     const element = video.current;
     if (!element) return;
     let frameId, animationId, disposed = false;
-    const update = seconds => { if (!disposed) setTimeUs(secondsToUs(seconds ?? element.currentTime,
-      manifest?.sequence.duration_us || Math.round((Number.isFinite(element.duration) ? element.duration : 0) * 1_000_000))); };
+    const update = seconds => {
+      if (disposed) return;
+      const time = secondsToUs(seconds ?? element.currentTime,
+        manifest?.sequence.duration_us || Math.round((Number.isFinite(element.duration) ? element.duration : 0) * 1_000_000));
+      setTimeUs(time);
+      if (position && !pending.current && element.readyState >= 1) position.current = {
+        timeUs: time, playing: !element.paused, settings: { muted: element.muted, volume: element.volume, playbackRate: element.playbackRate },
+      };
+    };
     const stopFrames = () => {
       if (frameId !== undefined) element.cancelVideoFrameCallback?.(frameId);
       if (animationId !== undefined) cancelAnimationFrame(animationId);
@@ -159,7 +168,7 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
           element.volume = receipt.settings.volume;
           element.playbackRate = receipt.settings.playbackRate;
         }
-        element.currentTime = receipt.timeUs / 1_000_000;
+        element.currentTime = Math.min(receipt.timeUs / 1_000_000, element.duration);
         if (receipt.playing) element.play().catch(() => { if (!disposed) setPlayNotice("Press play to continue from the same time."); });
       }
       update();
@@ -184,15 +193,17 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
 
   function keepPosition() {
     const element = video.current;
-    if (pending.current && (element?.readyState || 0) < 1) return;
+    // Another source can have metadata before React has restored its playhead.
+    if (pending.current) return;
     pending.current = { timeUs: secondsToUs(element?.currentTime || 0, durationUs), playing: element ? !element.paused : false,
       settings: element && { muted: element.muted, volume: element.volume, playbackRate: element.playbackRate } };
+    if (position) position.current = pending.current;
   }
   function seek(value) {
     if (!Number.isSafeInteger(value) || value < 0 || !durationUs) return;
     const next = Math.min(durationUs, value);
     setTimeUs(next); setPlayNotice("");
-    if (video.current?.readyState >= 1) video.current.currentTime = next / 1_000_000;
+    if (video.current?.readyState >= 1) { pending.current = null; video.current.currentTime = next / 1_000_000; }
     else pending.current = { timeUs: next, playing: false };
   }
   async function interactive() {
@@ -203,9 +214,11 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
     request.current = controller;
     setPreview(current => ({ ...current, busy: true, error: "" }));
     try {
+      const timeout = await client.current.timeoutForPreview(manifest, controller.signal);
+      if (controller.signal.aborted) return;
       const value = await boundedRead(signal => manifest.clean_asset_id ? client.current.draft(manifest, signal) :
         client.current.prepare(identity, manifest.recipe_hash, signal),
-        controller, 180000, "Preparing the interactive preview timed out. Check for its saved result before retrying.");
+        controller, timeout, "Opening the interactive preview timed out. Check for its saved result before retrying.");
       if (!mounted.current || controller.signal.aborted) return;
       setInfo({ manifest: value.manifest, loading: false });
       setPreview({ url: value.url, captionedUrl: value.captionedUrl });
@@ -231,25 +244,24 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
         onClick={interactive}>{preview.busy ? "Preparing preview…" : "Interactive preview"}</button>
     </div>
     <p className="player-note" role="status" aria-atomic="true">{preview.busy ? "Preparing the interactive preview…" : mode === "interactive" ? "Interactive preview selected" : "Exact output selected"}</p>
-    <p className="player-note">{mode === "exact" ? (manifest?.captions ?
-      "Check final caption styling here. Captions are burned into the saved output." : "This saved render is the same file as your download.") :
-      preview.captionedUrl ? "Review timing and caption placement in the draft." :
-        "Use this clean preview to review timing with captions on or off. Check final styling in Exact output."}</p>
+    <p className="player-note">{mode === "exact" ? <>
+      Exact output plays the full-resolution MP4. {manifest?.captions ?
+        "Open Interactive preview to compare captions and seek by thumbnail." : "Open Interactive preview to seek by thumbnail."}
+    </> : manifest?.captions ? "Select a thumbnail or a timed phrase to jump to that moment." : "Select a thumbnail to jump to that moment."}</p>
     <div className="player-screen">
       <video ref={video} key={url} src={url} controls playsInline preload="metadata" aria-label={title} onError={playbackError}>
         {trackUrl && mode === "interactive" && !preview.captionedUrl && <track ref={track} src={trackUrl} kind="captions" label="Synchronized captions"
           default={captionsOn} onLoad={applyCaptions} />}
       </video>
     </div>
-    <div className="player-caption-choice">
+    {mode === "interactive" && manifest?.captions && <div className="player-caption-choice">
       <label htmlFor={captionId}><input id={captionId} type="checkbox" checked={captionsOn}
-        disabled={mode !== "interactive" || !manifest?.captions} onChange={event => {
+        onChange={event => {
           if (preview.captionedUrl) keepPosition();
           setCaptionsOn(event.target.checked);
-        }} /> Show captions</label>
-      <span>{mode === "exact" ? "Use Interactive preview to toggle captions." :
-        preview.captionedUrl ? "Saved caption placement" : "Browser caption styling"}</span>
-    </div>
+        }} /> Show captions in preview</label>
+      <span>Preview only · {preview.captionedUrl ? "Saved caption placement" : "Browser caption styling"}</span>
+    </div>}
     {ready && durationUs > 0 && <div className="player-timeline">
       <dl className="player-clocks" aria-live="off"><div><dt>Sequence</dt><dd><output aria-live="off" aria-label="Sequence time">{formatTime(timeUs)}</output><span> / {formatTime(durationUs)}</span></dd></div>
         {clocks.map(clock => <div key={clock.label + clock.assetId}><dt>{clock.label}{clock.loop ? " · looping" : ""}</dt>

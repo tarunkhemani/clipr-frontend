@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { createProjectClient } from "../../projectClient.js";
-import { cropFromControls, cropZoom, fillAperture, minimumCropZoom } from "../../framingClient.js";
+import { cropFromControls, cropZoom, fillAperture, minimumCropZoom, sourcePanelHeight } from "../../framingClient.js";
 import { formatTime, secondsToUs } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { boundedRead } from "../../readClient.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { ClipExportPanel } from "./ClipExportPanel.jsx";
+import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { CaptionEditControls, ManualFramingControls } from "./ClipReviewControls.jsx";
 import "../../ui/framing.css";
 import "../../ui/clipReview.css";
@@ -19,6 +20,7 @@ const reviewStatus = {
 };
 const timeRange = interval => `${formatTime(interval.start_us)} – ${formatTime(interval.end_us)}`;
 const savedSource = review => review?.sequence?.reviewed_cut?.source || review?.decision?.source || review?.proposed;
+const portraitCanvas = { width: 1080, height: 1920 };
 const sameBounds = (a, b) => a?.start_us === b?.start_us && a?.end_us === b?.end_us;
 
 function checkReview(review, route, revision, outputId) {
@@ -59,6 +61,7 @@ export default function ClipReviewPage({ route, onSaved }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(""), [playError, setPlayError] = useState("");
   const [view, setView] = useState(outputId ? "cut" : "source"), [bounds, setBounds] = useState(null);
   const [textEdits, setTextEdits] = useState({}), [styleEdits, setStyleEdits] = useState({}), [framingDraft, setFramingDraft] = useState(null);
+  const [gameplayEdit, setGameplayEdit] = useState(null), [captionEdit, setCaptionEdit] = useState(null);
   const [preview, setPreview] = useState(null), [frameNotice, setFrameNotice] = useState("");
   const context = view === "before" ? review?.before : view === "after" ? review?.after : null;
   const source = savedSource(review);
@@ -67,10 +70,16 @@ export default function ClipReviewPage({ route, onSaved }) {
   const disabled = loading || Boolean(busy);
   const portrait = view === "cut" || view === "saved";
   const size = Number(styleEdits.size ?? review?.captions?.style.size);
-  const canSave = interval && Object.values(textEdits).every(text => text.trim()) &&
-    (!Object.hasOwn(styleEdits, "size") || (Number.isInteger(size) && size >= 1 && size <= 300));
+  const includeGameplay = gameplayEdit ?? review?.include_gameplay;
+  const layoutChanged = includeGameplay !== review?.include_gameplay;
+  const includeCaptions = captionEdit ?? review?.include_captions;
+  const captionsChanged = includeCaptions !== review?.include_captions;
+  const canvas = review?.sequence || portraitCanvas;
+  const picture = { width: canvas.width, height: sourcePanelHeight(canvas, includeGameplay) };
+  const canSave = interval && (!includeCaptions || (Object.values(textEdits).every(text => text.trim()) &&
+    (!Object.hasOwn(styleEdits, "size") || (Number.isInteger(size) && size >= 1 && size <= 300))));
   const unsaved = !interval || !sameBounds(interval, source) || Object.keys(textEdits).length > 0 ||
-    Object.keys(styleEdits).length > 0 || Boolean(framingDraft);
+    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || layoutChanged || captionsChanged;
   const back = projectHref(route.projectId, { jobId: route.jobId });
 
   function loadEdit(value) {
@@ -78,7 +87,7 @@ export default function ClipReviewPage({ route, onSaved }) {
     setReview(value);
     setBounds({ start: String((saved?.start_us ?? 0) / 1_000_000),
       end: String((saved?.end_us ?? Math.min(30_000_000, value.source_asset.metadata.duration_us)) / 1_000_000) });
-    setTextEdits({}); setStyleEdits({}); setFramingDraft(null);
+    setTextEdits({}); setStyleEdits({}); setFramingDraft(null); setGameplayEdit(null); setCaptionEdit(null);
   }
 
   useEffect(() => {
@@ -191,17 +200,25 @@ export default function ClipReviewPage({ route, onSaved }) {
   function saveSequence() {
     if (!canSave) return;
     operation("Saving cut…", async signal => {
-      const body = { ...baseRequest(), interval, caption_text: textEdits };
-      if (Object.keys(styleEdits).length) body.caption_style = { ...review.captions.style, ...styleEdits, size };
+      const body = { ...baseRequest(), interval, caption_text: includeCaptions ? textEdits : {} };
+      if (layoutChanged) body.include_gameplay = includeGameplay;
+      if (captionsChanged) body.include_captions = includeCaptions;
+      if (includeCaptions && Object.keys(styleEdits).length) body.caption_style = { ...review.captions.style, ...styleEdits, size };
       if (framingDraft) {
         const { mode } = framingDraft;
-        const crop = mode === "manual" ? [{ time_us: 0, ...cropFromControls(framingDraft, review.source_asset.metadata,
-          review.sequence || { width: 1080, height: 1920 }, review.sequence?.items[0].crop[0]) }] : [];
+        const crop = mode === "manual" ? [{ time_us: 0, ...cropFromControls(manualFraming, review.source_asset.metadata,
+          picture, review.sequence?.items[0].crop[0]) }] : [];
         body.manual_framing = { mode, crop };
       }
       const result = checkReview(await api.current.editClipReview(review.job_id, body, signal), route, review.job_revision, outputId);
       if (!result.sequence?.reviewed_cut || !sameBounds(result.sequence.reviewed_cut.source, interval)) {
         throw new Error("The server returned a different saved interval. Reload the review.");
+      }
+      if (result.include_gameplay !== includeGameplay || Boolean(result.sequence.arcade_loop) !== includeGameplay) {
+        throw new Error("The saved gameplay choice differs from your selection. Reload the review.");
+      }
+      if (result.include_captions !== includeCaptions || result.sequence.reviewed_cut.captions_enabled !== includeCaptions) {
+        throw new Error("The saved caption choice differs from your selection. Reload the review.");
       }
       if (view === "saved") loadContext(outputId ? "cut" : "source");
       setPreview(null); loadEdit(result); onSaved?.();
@@ -230,18 +247,21 @@ export default function ClipReviewPage({ route, onSaved }) {
       else loadContext("saved");
       return;
     }
-    operation("Preparing saved preview…", async signal => {
+    operation("Preparing a full-resolution preview…", async signal => {
       const result = await api.current.createPreview(review.project_id, { schema_version: 1, revision: review.current_revision,
-        sequence_id: review.sequence.id, mode: "draft" }, signal);
+        sequence_id: review.sequence.id, mode: "exact" }, signal);
       if (result.project_id !== review.project_id || result.revision !== review.current_revision ||
-          result.sequence_id !== review.sequence.id || result.preview_mode !== "draft") throw new Error("This preview belongs to another revision.");
+          result.sequence_id !== review.sequence.id || result.preview_mode !== "exact") throw new Error("This preview belongs to another revision.");
       await api.current.checkAssetContent(result.asset_id, signal);
       setPreview(result); loadContext("saved");
-    }, 180000);
+    }, 660000);
   }
 
   let manualFraming = framingDraft;
-  const fill = review && !outputId ? fillAperture(review.source_asset.metadata, review.sequence || { width: 1080, height: 1920 }) : null;
+  const fill = review && !outputId ? fillAperture(review.source_asset.metadata, picture) : null;
+  if (manualFraming?.mode === "manual") {
+    manualFraming = { ...manualFraming, zoom: Math.max(manualFraming.zoom, minimumCropZoom(fill)) };
+  }
   if (review && !outputId && !manualFraming) {
     const item = review.sequence?.items[0], key = item?.crop[0];
     manualFraming = { mode: item?.framing || "fit", horizontal: key ? Math.round((key.x + key.width / 2) * 100) : 50,
@@ -260,6 +280,8 @@ export default function ClipReviewPage({ route, onSaved }) {
     </div>}
     {review && <>
       {outputId && <p className="framing-muted">{reviewStatus[review.selection_method]} · Source {timeRange(review.proposed)}</p>}
+      {review.source_asset.metadata.width && review.source_asset.metadata.height &&
+        <p className="framing-muted">Source resolution {review.source_asset.metadata.width} × {review.source_asset.metadata.height}</p>}
       <div className="clip-review-context" role="group" aria-label="Review playback">
         {outputId && <>
           <button type="button" aria-pressed={view === "before"} disabled={!review.before || disabled} onClick={() => loadContext("before")}>Previous turn</button>
@@ -297,6 +319,10 @@ export default function ClipReviewPage({ route, onSaved }) {
         <blockquote>{context.text}</blockquote>
       </div>}
       {bounds && <form onSubmit={event => { event.preventDefault(); saveSequence(); }}>
+        <ClipLayoutChoice legend="Layout for this clip" includeGameplay={includeGameplay} disabled={disabled}
+          onChange={setGameplayEdit} />
+        {review.analysis_id && <ClipCaptionChoice legend="Captions for this clip" includeCaptions={includeCaptions}
+          onChange={setCaptionEdit} disabled={disabled} />}
         <fieldset className="framing-controls" disabled={disabled}>
           <legend>Source interval</legend>
           <div className="framing-fields">{[["start", "Start (seconds)", review.before], ["end", "End (seconds)", review.after]].map(([edge, label, turn]) => <div key={edge}>
@@ -314,7 +340,7 @@ export default function ClipReviewPage({ route, onSaved }) {
           {frameNotice && <p role="status" className="framing-muted">{frameNotice}</p>}
           {!interval && <p className="framing-error">Enter an end after the start, within the saved source.</p>}
         </fieldset>
-        {review.captions && <CaptionEditControls track={review.captions} origin={source.start_us} disabled={disabled}
+        {includeCaptions && review.captions && <CaptionEditControls track={review.captions} origin={source.start_us} disabled={disabled}
           textEdits={textEdits} styleEdits={styleEdits} onText={(id, text) => setTextEdits(current => ({ ...current, [id]: text }))}
           onStyle={(key, value) => setStyleEdits(current => ({ ...current, [key]: value }))} onBoundary={setBoundary} />}
         {!outputId && <ManualFramingControls framing={manualFraming} minZoom={minimumCropZoom(fill)} disabled={disabled}

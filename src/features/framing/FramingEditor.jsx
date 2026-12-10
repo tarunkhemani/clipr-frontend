@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { createFramingClient, cropFromControls, cropZoom, fillAperture, minimumCropZoom, validateFramingExport } from "../../framingClient.js";
+import { createFramingClient, cropFromControls, cropZoom, fillAperture, minimumCropZoom, sourcePanelHeight, validateFramingExport } from "../../framingClient.js";
 import { formatTime } from "../../playbackTiming.js";
 import { boundedRead } from "../../readClient.js";
 import "../../ui/framing.css";
@@ -94,6 +94,13 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
     const active = itemAt(sequence, time.current);
     target.width = 360; target.height = Math.round(360 * sequence.height / sequence.width);
     context.fillStyle = "#000"; context.fillRect(0, 0, target.width, target.height);
+    const pictureHeight = Math.round(target.height * sourcePanelHeight(sequence) / sequence.height);
+    const output = portrait.current;
+    if (sequence.arcade_loop && output?.readyState >= 2) {
+      const split = Math.round(output.videoHeight * pictureHeight / target.height);
+      context.drawImage(output, 0, split, output.videoWidth, output.videoHeight - split,
+        0, pictureHeight, target.width, target.height - pictureHeight);
+    }
     let crop, panels = active.panels, mode = active.framing;
     if (state.dirty && active.id === state.item?.id) {
       const edit = state.override;
@@ -112,8 +119,8 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
     if (!crop && mode === "manual" && active.crop.length) crop = cropAt(active.crop, time.current - active.timeline.start_us);
     function draw(rect, destination) {
       const sw = source.videoWidth * rect.width, sh = source.videoHeight * rect.height;
-      const box = { x: destination.x * target.width, y: destination.y * target.height,
-        width: destination.width * target.width, height: destination.height * target.height };
+      const box = { x: destination.x * target.width, y: destination.y * pictureHeight,
+        width: destination.width * target.width, height: destination.height * pictureHeight };
       const scale = Math.min(box.width / sw, box.height / sh);
       context.drawImage(source, rect.x * source.videoWidth, rect.y * source.videoHeight, sw, sh,
         box.x + (box.width - sw * scale) / 2, box.y + (box.height - sh * scale) / 2, sw * scale, sh * scale);

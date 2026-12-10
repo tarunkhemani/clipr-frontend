@@ -1,4 +1,7 @@
 import { createProjectClient } from "./projectClient.js";
+import schema from "./contracts/schema.js";
+
+const mediaReadTimeoutMs = 30000;
 
 export function validatePlayback(manifest, { jobId, projectId, revision, assetId }, recipeHash) {
   if (manifest.job_id !== jobId || manifest.project_id !== projectId || manifest.revision !== revision || manifest.output_asset_id !== assetId ||
@@ -65,6 +68,19 @@ export function createPlaybackClient({ projectClient = createProjectClient() } =
     return { manifest, url, captionedUrl };
   }
   return {
+    async timeoutForPreview(manifest, signal) {
+      if (manifest.clean_asset_id) return mediaReadTimeoutMs;
+      let seconds = schema.$defs.LocalLimits.properties.execution_timeout_seconds.default;
+      try {
+        const limits = await projectClient.limits(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
+        seconds = limits.execution_timeout_seconds ?? seconds;
+      } catch {
+        // An older or temporarily unavailable limits endpoint can use the API default.
+        signal.throwIfAborted();
+      }
+      // Allow the server its full render budget, then time to check the saved media.
+      return Math.min(2 ** 31 - 1, seconds * 1000 + mediaReadTimeoutMs);
+    },
     async read(identity, signal) {
       return validatePlayback(await projectClient.playback(identity.jobId, identity.assetId, identity.revision, signal), identity);
     },

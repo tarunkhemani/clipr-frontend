@@ -40,11 +40,15 @@ export function validateFramingExport(job, workspace) {
   return job;
 }
 
+export function sourcePanelHeight(sequence, includeGameplay = Boolean(sequence.arcade_loop)) {
+  return includeGameplay ? 2 * Math.round(sequence.height * 3 / 10) : sequence.height;
+}
+
 export function fillAperture(metadata, sequence) {
   const sar = metadata.sample_aspect_ratio, pixelAspect = sar ? sar.numerator / sar.denominator : 1;
   let sourceAspect = metadata.width * pixelAspect / metadata.height;
   if ([90, 270].includes(((metadata.rotation || 0) % 360 + 360) % 360)) sourceAspect = 1 / sourceAspect;
-  const relative = (sequence.width / sequence.height) / sourceAspect;
+  const relative = (sequence.width / sourcePanelHeight(sequence)) / sourceAspect;
   return { width: Math.min(1, relative), height: Math.min(1, 1 / relative) };
 }
 

@@ -20,6 +20,13 @@ legend + * { clear: both; }
 .app-nav a[aria-current] { box-shadow: inset 0 -3px 0 currentColor; }
 .creation-form label, .creation-form legend { display: block; }
 .creation-form input, .creation-form select { min-width: 0; }
+.clip-layout { min-width: 0; max-width: 700px; margin: 20px auto; padding: 0; border: 0; text-align: left; color: #ececec; font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-layout legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
+.clip-layout-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.clip-layout .clip-layout-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid #555; border-radius: 4px; cursor: pointer; }
+.clip-layout-options label:has(:checked) { border-color: #c8f000; background: #1c2012; }
+.clip-layout-options input { margin: 0; accent-color: #c8f000; }
+.clip-layout p { margin: 8px 0 0; color: #b5b5b5; }
 .creation-form input[aria-invalid="true"], .creation-form textarea[aria-invalid="true"] { border-color: #ffb894 !important; }
 .clip-preferences { max-width: 700px; margin: 24px auto 18px; padding: 0; text-align: left; color: #b0b0b0; font: 14px/1.5 'Segoe UI', sans-serif; }
 .clip-preferences legend { color: #fff; margin-bottom: 10px; }

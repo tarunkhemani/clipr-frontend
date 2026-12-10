@@ -14,6 +14,9 @@
 .player-caption-choice { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 14px 0; }
 .player-caption-choice label, .player-transcript-heading label { display: flex; align-items: center; gap: 8px; }
 .player-caption-choice span { color: var(--player-muted); font-size: 11px; }
+.clip-output-choice { justify-content: flex-start; gap: 0 12px; color: #ececec; font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-output-choice input { width: 18px; height: 18px; accent-color: #c8f000; }
+.clip-output-choice span { color: #b5b5b5; font-size: 12px; }
 .player-review input[type="checkbox"], .player-review input[type="range"] { accent-color: var(--player-active); }
 .player-clocks { display: flex; flex-wrap: wrap; gap: 12px 28px; padding: 12px 0; margin: 0; border-top: 1px solid var(--player-rule); }
 .player-clocks dt { color: var(--player-muted); font-size: 11px; }

@@ -864,6 +864,19 @@ export default {
           "title": "Recipe Hash",
           "type": "string"
         },
+        "original_sequence_hash": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Original Sequence Hash"
+        },
         "cut_id": {
           "pattern": "^[0-9a-f]{32}$",
           "title": "Cut Id",
@@ -902,6 +915,30 @@ export default {
     "ClipDraft": {
       "additionalProperties": false,
       "properties": {
+        "include_gameplay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Gameplay"
+        },
+        "include_captions": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Captions"
+        },
         "audience": {
           "anyOf": [
             {
@@ -984,6 +1021,147 @@ export default {
         }
       },
       "title": "ClipDraft",
+      "type": "object"
+    },
+    "ClipOutput": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "project_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "job_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Job Id",
+          "type": "string"
+        },
+        "output_asset_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Output Asset Id",
+          "type": "string"
+        },
+        "current_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Current Revision",
+          "type": "integer"
+        },
+        "editable": {
+          "title": "Editable",
+          "type": "boolean"
+        },
+        "include_captions": {
+          "title": "Include Captions",
+          "type": "boolean"
+        },
+        "include_gameplay": {
+          "title": "Include Gameplay",
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "unscheduled",
+            "queued",
+            "running",
+            "failed",
+            "partial",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "media_job_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Media Job Id",
+          "type": "string"
+        },
+        "media_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Media Revision",
+          "type": "integer"
+        },
+        "media_asset_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Media Asset Id",
+          "type": "string"
+        },
+        "export_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Export Id"
+        }
+      },
+      "required": [
+        "project_id",
+        "job_id",
+        "output_asset_id",
+        "current_revision",
+        "editable",
+        "include_captions",
+        "include_gameplay",
+        "state",
+        "media_job_id",
+        "media_revision",
+        "media_asset_id"
+      ],
+      "title": "ClipOutput",
+      "type": "object"
+    },
+    "ClipOutputOptions": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "include_captions": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Captions"
+        },
+        "include_gameplay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Gameplay"
+        }
+      },
+      "required": [
+        "expected_revision"
+      ],
+      "title": "ClipOutputOptions",
       "type": "object"
     },
     "ClipReview": {
@@ -1070,6 +1248,14 @@ export default {
           "title": "Selection Method",
           "type": "string"
         },
+        "include_gameplay": {
+          "title": "Include Gameplay",
+          "type": "boolean"
+        },
+        "include_captions": {
+          "title": "Include Captions",
+          "type": "boolean"
+        },
         "proposed": {
           "anyOf": [
             {
@@ -1144,7 +1330,9 @@ export default {
         "current_revision",
         "source_asset",
         "analysis_id",
-        "selection_method"
+        "selection_method",
+        "include_gameplay",
+        "include_captions"
       ],
       "title": "ClipReview",
       "type": "object"
@@ -1259,6 +1447,30 @@ export default {
         },
         "interval": {
           "$ref": "#/$defs/Interval"
+        },
+        "include_gameplay": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Gameplay"
+        },
+        "include_captions": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Include Captions"
         },
         "caption_text": {
           "maxProperties": 10000,
@@ -3570,6 +3782,13 @@ export default {
           "title": "Execution Timeout Seconds",
           "type": "integer"
         },
+        "youtube_job_timeout_seconds": {
+          "default": 16200,
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Youtube Job Timeout Seconds",
+          "type": "integer"
+        },
         "execution_max_generated_bytes": {
           "default": 2147483648,
           "maximum": 9007199254740991,
@@ -4056,6 +4275,18 @@ export default {
             }
           ],
           "default": null
+        },
+        "captions_burned": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Captions Burned"
         },
         "sources": {
           "items": {
@@ -5499,6 +5730,19 @@ export default {
           "title": "Id",
           "type": "string"
         },
+        "arcade_loop": {
+          "anyOf": [
+            {
+              "pattern": "^(tidal-run-v1|youtube-ZUtPoZeoQ1Y-v1):[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Arcade Loop"
+        },
         "width": {
           "default": 1080,
           "exclusiveMinimum": 0,
@@ -6642,6 +6886,11 @@ export default {
           "title": "Max Import Bytes",
           "type": "integer"
         },
+        "max_youtube_bytes": {
+          "default": 1073741824,
+          "title": "Max Youtube Bytes",
+          "type": "integer"
+        },
         "max_import_duration_seconds": {
           "default": 7200,
           "title": "Max Import Duration Seconds",
@@ -6650,6 +6899,21 @@ export default {
         "import_timeout_seconds": {
           "default": 600,
           "title": "Import Timeout Seconds",
+          "type": "integer"
+        },
+        "youtube_download_timeout_seconds": {
+          "default": 7200,
+          "title": "Youtube Download Timeout Seconds",
+          "type": "integer"
+        },
+        "youtube_download_idle_seconds": {
+          "default": 180,
+          "title": "Youtube Download Idle Seconds",
+          "type": "integer"
+        },
+        "youtube_validation_timeout_seconds": {
+          "default": 7200,
+          "title": "Youtube Validation Timeout Seconds",
           "type": "integer"
         },
         "max_concurrent_imports": {

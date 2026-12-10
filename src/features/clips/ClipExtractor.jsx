@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { legacyUrl } from "../../api/config.js";
 import { styles as s } from "../../ui/styles.js";
 import { JobFeedback } from "../../components/JobFeedback.jsx";
 import { ProcessingView } from "../../components/ProcessingView.jsx";
 import { SubmissionFeedback } from "../../components/SubmissionFeedback.jsx";
 import { JobError } from "../../components/JobError.jsx";
 import { ClipCard } from "./ClipCard.jsx";
+import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { resultMessage } from "../../jobPresentation.js";
@@ -12,11 +14,11 @@ import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
 const CLIP_STEPS = [
-  { id: "import", label: "Downloading video" },
+  { id: "import", label: "Downloading and checking video" },
   { id: "prepare_source", label: "Opening uploaded video" },
   { id: "transcription", label: "Transcribing audio" },
   { id: "selection", label: "AI finding moments" },
-  { id: "render", label: "Cutting & captioning clips" },
+  { id: "render", label: "Rendering clips" },
 ];
 
 function DurationInput({ id, label, value, onChange, invalid }) {
@@ -53,6 +55,9 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
   const isError = job && job.status === "error";
   const sourceReady = job?.outcome === "manual_ready";
   const noCandidates = job?.outcome === "no_candidates";
+  const record = feedback.details?.record;
+  const failedRender = job?.source_asset_id && record && record.id === job.job_id &&
+    record.stages.some(stage => stage.name === "render" && stage.state === "failed");
 
   return (
     <div>
@@ -62,11 +67,19 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
           {!upload && <>
             <label style={s.sectionTitle} htmlFor="clip-url">YouTube URL</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} aria-describedby="clip-url-help" placeholder="https://youtube.com/watch?v=..."
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
                 value={url} onChange={event => edit("url", event.target.value)} />
             </div>
-            <p id="clip-url-help" style={s.hint}>Paste a video link to suggest moments. Review the suggestions before exporting.</p>
-            <fieldset className="clip-preferences">
+          </>}
+          <ClipLayoutChoice legend={upload ? "Clip layout" : "Layout for these clips"} includeGameplay={workspace.draft.include_gameplay ?? true}
+            onChange={value => edit("include_gameplay", value)} disabled={submitting}>
+            Gameplay adds GTA V footage by Dope Gameplays below your video. Both layouts keep your original audio.
+          </ClipLayoutChoice>
+          <ClipCaptionChoice legend="Captions for these clips" includeCaptions={workspace.draft.include_captions ?? !upload}
+            onChange={value => edit("include_captions", value)} disabled={submitting}>
+            {upload ? "With captions, Clipr transcribes the uploaded audio for your cut." : "You can change captions on each finished clip."}
+          </ClipCaptionChoice>
+          {!upload && <fieldset className="clip-preferences">
               <legend>Clip preferences (optional)</legend>
               <label htmlFor="clip-audience">Audience</label>
               <textarea id="clip-audience" style={s.textarea} rows={2} maxLength={500}
@@ -90,8 +103,7 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
                 {invalidRange ? "Minimum length must be at or below maximum length."
                   : "Leave lengths blank to fit the moment, from 1 to 88 seconds."}
               </p>
-            </fieldset>
-          </>}
+          </fieldset>}
           {!upload && <button style={s.btnPrimary} type="submit" disabled={disabled || invalidRange || uploading}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
           <VideoUpload purpose="source" assetId={upload} onBusy={setUploading} disabled={!canUpload || submitting}
             onChange={assetId => { edit("source_asset_id", assetId); setError(""); }} />
@@ -104,11 +116,20 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
         </form>
       )}
 
-      {isProcessing && <ProcessingView job={job} steps={CLIP_STEPS} />}
+      {isProcessing && <>
+        <ProcessingView job={job} steps={CLIP_STEPS} />
+        {job.clips?.length > 0 && <ul aria-label="Finished clip downloads">
+          {job.clips.map(clip => <li key={clip.clip_number}>
+            <a className="project-back" href={legacyUrl(clip.download_url)} download={`clip_${clip.clip_number}.mp4`}>
+              Download clip {clip.clip_number} · {clip.title}
+            </a>
+          </li>)}
+        </ul>}
+      </>}
 
       {isError && <>
         <JobError job={job} steps={CLIP_STEPS} onReset={onEditDraft} />
-        {!upload && onReselect && job.stage === "transcription" && job.source_asset_id &&
+        {!upload && onReselect && ["transcription", "selection", "render"].includes(job.stage) && job.source_asset_id &&
           <button className="job-button" disabled={disabled} onClick={() => onReselect(job.job_id)}>Retry from saved video</button>}
       </>}
 
@@ -118,16 +139,20 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
             <div>
               <div style={s.resultsTitle}>{sourceReady ? "VIDEO READY TO REVIEW" : noCandidates ? "NO SUGGESTED CLIPS" : job.clips.length + (job.clips.length === 1 ? " CLIP RESULT" : " CLIP RESULTS")}</div>
               <div style={s.resultsSub}>{sourceReady || noCandidates ? job.message : resultMessage(job)}</div>
+              {job.clips.length > 0 && <p className="job-muted">Open Review cut to add or remove gameplay for an individual clip.</p>}
             </div>
             <button style={s.btnOutline} onClick={reset}>← NEW VIDEO</button>
-            {!upload && onReselect && job.clips.some(clip => clip.selection_method === "transcript_draft") &&
-              <button className="job-button" disabled={disabled} onClick={() => onReselect(job.job_id)}>Run selection again</button>}
+            {!upload && onReselect && (noCandidates || failedRender || job.clips.some(clip => clip.selection_method === "transcript_draft")) &&
+              <button className="job-button" disabled={disabled} onClick={() => onReselect(job.job_id)}>
+                {failedRender ? "Retry from saved video" : "Run selection again"}
+              </button>}
             {noCandidates && <button className="job-button" onClick={onEditDraft}>RETURN TO SAVED INPUT</button>}
             {(sourceReady || noCandidates) && job.project_id && <RouteLink className="project-back"
               href={projectHref(job.project_id, { jobId: job.job_id, clipReview: "source" })}>Choose a manual interval</RouteLink>}
           </div>
           <div style={s.clipsGrid}>
-            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} onEditDraft={onEditDraft} onOpenFraming={onOpenFraming} />)}
+            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} onEditDraft={onEditDraft}
+              onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}
           </div>
         </div>
       )}
