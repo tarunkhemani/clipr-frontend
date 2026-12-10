@@ -111,9 +111,9 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
     attach: (projectId, body, signal) => request(`/projects/${id(projectId)}/assets`, "ProjectRevision", {
       method: "POST", body: checked("AssetReference", body), signal,
     }),
-    upload: (file, signal) => {
+    upload: (file, signal, sourceJobId) => {
       const body = new FormData(); body.append("file", file);
-      return request("/assets/upload", "Asset", { method: "POST", body, signal });
+      return request(sourceJobId ? `/jobs/${id(sourceJobId)}/source-upload` : "/assets/upload", "Asset", { method: "POST", body, signal });
     },
     importYouTube: (url, signal) => request("/assets/youtube", "Asset", {
       method: "POST", body: checked("YouTubeImport", { url }), signal,

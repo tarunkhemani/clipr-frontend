@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createProjectClient } from "../projectClient.js";
 
-export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purpose, disabled }) {
+export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purpose, disabled, sourceJobId }) {
   const inputId = useId(), statusId = useId();
   const [state, setState] = useState({ uploading: false, asset: null, error: "", loading: Boolean(assetId) });
   const [retry, setRetry] = useState(0);
@@ -10,6 +10,7 @@ export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purp
   callbacks.current = { onChange, onBusy };
   const label = purpose === "background" ? "Background video" : "Source video";
   const hint = purpose === "background" ? "Select a background video. It will be saved in this project."
+    : sourceJobId ? "Choose a copy of the video from this YouTube link. Your clip preferences will be used."
     : "Upload a video to choose and frame a cut manually.";
   useEffect(() => {
     active.current = true;
@@ -39,9 +40,10 @@ export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purp
     const current = new AbortController();
     controller.current = current;
     let timedOut = false;
-    const deadline = setTimeout(() => { timedOut = true; current.abort(); }, 630000);
+    // Replacement videos use the server's YouTube transfer and validation deadlines.
+    const deadline = sourceJobId ? undefined : setTimeout(() => { timedOut = true; current.abort(); }, 630000);
     try {
-      const asset = await createProjectClient().upload(file, current.signal);
+      const asset = await createProjectClient().upload(file, current.signal, sourceJobId);
       if (asset.metadata.kind !== "video") throw new Error(purpose === "background" ? "Choose a video background." : "Choose a file containing a video stream.");
       if (!active.current) return;
       callbacks.current.onChange(asset.id);

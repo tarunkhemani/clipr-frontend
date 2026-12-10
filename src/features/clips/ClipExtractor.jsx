@@ -39,6 +39,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
 export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubmit, onReset, onEditDraft, onOpenFraming, onReselect }) {
   const { url, source_asset_id: upload, audience, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
+  const [replacement, setReplacement] = useState(null);
   const invalidRange = !upload && min != null && max != null && min > max;
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
 
@@ -131,6 +132,14 @@ export function ClipExtractor({ workspace, feedback, disabled, canUpload, onSubm
 
       {isError && <>
         <JobError job={job} steps={CLIP_STEPS} onReset={onEditDraft} />
+        {!upload && canUpload && onReselect && job.stage === "import" && <div className="clip-source-actions">
+          <VideoUpload key={job.job_id} purpose="source" sourceJobId={job.job_id}
+            assetId={replacement?.jobId === job.job_id ? replacement.assetId : undefined}
+            disabled={disabled} onBusy={setUploading}
+            onChange={assetId => setReplacement({ jobId: job.job_id, assetId })} />
+          <button type="button" className="job-button" disabled={disabled || uploading || replacement?.jobId !== job.job_id}
+            onClick={() => onReselect(job.job_id, replacement.assetId)}>Find clips from this file</button>
+        </div>}
         {!upload && onReselect && ["transcription", "selection", "render"].includes(job.stage) && job.source_asset_id &&
           <button className="job-button" disabled={disabled} onClick={() => onReselect(job.job_id)}>Retry from saved video</button>}
       </>}

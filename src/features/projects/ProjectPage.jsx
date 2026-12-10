@@ -57,14 +57,14 @@ function ProjectEditor({ route, workspace }) {
   const disabled = preparing || history.loading || Boolean(history.error) || (route.draftView && Boolean(running)) ||
     feedback.submitting || feedback.canRecover || workspace.loading || !workspace.workspace || Boolean(workspace.conflict) ||
     capabilities.loading || Boolean(capabilities.error) || !creationAvailable(capabilities.data, kind, uploaded);
-  const submit = async sourceJobId => {
+  const submit = async (sourceJobId, replacementAssetId) => {
     if (submission.current || disabled || (sourceJobId && running)) return;
     submission.current = true;
     setPreparing(true);
     try {
       const saved = await workspace.client.flush();
       if (!saved || !mounted.current) return;
-      await feedback.client.submitProject(saved.project.current_revision, sourceJobId);
+      await feedback.client.submitProject(saved.project.current_revision, sourceJobId, replacementAssetId);
       if (!mounted.current) return;
       const job = feedback.client.getState().job;
       if (job && job.job_id !== sourceJobId) {

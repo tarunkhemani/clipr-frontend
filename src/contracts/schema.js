@@ -4671,6 +4671,19 @@ export default {
           ],
           "default": null,
           "title": "Source Job Id"
+        },
+        "replacement_asset_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replacement Asset Id"
         }
       },
       "required": [

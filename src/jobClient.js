@@ -168,12 +168,12 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
         if (isCurrent(version) && error.name !== "AbortError") emit({ submitting: false, error: error.message, canRecover: true });
       }
     },
-    async submitProject(expectedRevision, sourceJobId) {
+    async submitProject(expectedRevision, sourceJobId, replacementAssetId) {
       if (!projectId || !active || state.submitting || state.retrying || state.canRecover || (pending?.jobId && !state.job) || (state.job && !terminal.has(state.job.status))) return;
       invalidate();
       const version = generation;
       emit({ ...initial(), job: sourceJobId ? state.job : null, submitting: true });
-      const fingerprint = JSON.stringify(sourceJobId ? [projectId, expectedRevision, sourceJobId] : [projectId, expectedRevision]);
+      const fingerprint = JSON.stringify([projectId, expectedRevision, ...[sourceJobId, replacementAssetId].filter(Boolean)]);
       storageKey = keyFor(scope);
       if (!pending || pending.fingerprint !== fingerprint || pending.clientId !== clientId) {
         pending = { path: scope, projectId, fingerprint, clientId, key: newSubmissionId() };
@@ -181,7 +181,8 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
       persist();
       try {
         const saved = await projectRequest("createCreation", [projectId, { schema_version: 1, expected_revision: expectedRevision,
-          client_id: clientId, idempotency_key: pending.key, ...(sourceJobId ? { source_job_id: sourceJobId } : {}) }], version);
+          client_id: clientId, idempotency_key: pending.key, ...(sourceJobId ? { source_job_id: sourceJobId } : {}),
+          ...(replacementAssetId ? { replacement_asset_id: replacementAssetId } : {}) }], version);
         if (!isCurrent(version)) return;
         if (saved.project_id !== projectId || saved.revision !== expectedRevision + 1 || saved.idempotency_key !== pending.key || saved.client_id !== clientId) {
           throw requestError("Clipr returned a different project submission. Check the saved job before trying again.");
