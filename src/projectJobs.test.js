@@ -55,6 +55,28 @@ test("accepted-but-lost project creation replies recover without another submiss
   assert.equal(state.error, "");
 });
 
+test("automatic file submissions retain the retry key and stay distinct from manual review", async t => {
+  const requests = [], memory = storage();
+  const openDraft = () => createJobClient(() => {}, { scope: "/process", projectId, storage: memory, restore: false, clientId: "browser",
+    projectClient: { createCreation: async (id, body) => {
+      requests.push(body);
+      throw Object.assign(new Error("Full queue"), { status: 429 });
+    } } });
+  const client = openDraft();
+  await client.submitProject(2, undefined, undefined, "automatic");
+  await client.submitProject(2, undefined, undefined, "automatic");
+  client.dispose();
+  const reopened = openDraft();
+  t.after(() => reopened.dispose());
+  await reopened.submitProject(2, undefined, undefined, "automatic");
+  await reopened.submitProject(2);
+  assert.equal(requests[0].file_mode, "automatic");
+  assert.deepEqual(requests[1], requests[0]);
+  assert.deepEqual(requests[2], requests[0]);
+  assert.equal(requests[3].file_mode, undefined);
+  assert.notEqual(requests[3].idempotency_key, requests[0].idempotency_key);
+});
+
 test("project identities coexist and reload without clobbering another project of the same type", async t => {
   const memory = storage(), jobs = [], clients = [];
   for (const [id, savedId] of [[projectId, jobId], ["d".repeat(32), "e".repeat(32)]]) {

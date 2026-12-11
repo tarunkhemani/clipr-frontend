@@ -54,17 +54,23 @@ function ProjectEditor({ route, workspace }) {
   const savedJobs = history.jobs.map(job => job.id === feedback.details.record?.id ? feedback.details.record : job);
   const running = savedJobs.find(job => job.state === "queued" || job.state === "running");
   const uploaded = Boolean(workspace.draft.source_asset_id);
-  const disabled = preparing || history.loading || Boolean(history.error) || (route.draftView && Boolean(running)) ||
+  const formBusy = preparing || history.loading || Boolean(history.error) || (route.draftView && Boolean(running)) ||
     feedback.submitting || feedback.canRecover || workspace.loading || !workspace.workspace || Boolean(workspace.conflict) ||
-    capabilities.loading || Boolean(capabilities.error) || !creationAvailable(capabilities.data, kind, uploaded);
-  const submit = async (sourceJobId, replacementAssetId) => {
-    if (submission.current || disabled || (sourceJobId && running)) return;
+    capabilities.loading || Boolean(capabilities.error);
+  const disabled = formBusy || !creationAvailable(capabilities.data, kind, uploaded);
+  const fileDisabled = formBusy || !creationAvailable(capabilities.data, kind, true);
+  const submit = async (sourceJobId, replacementAssetId, fileMode) => {
+    // A file choice edits the draft synchronously and can submit before React rerenders.
+    const usesFile = fileMode === "automatic" || Boolean(replacementAssetId || workspace.client.getState().draft?.source_asset_id ||
+      (sourceJobId && feedback.job?.source_asset_id));
+    if (!mounted.current || submission.current || formBusy || (sourceJobId && running) ||
+        !creationAvailable(capabilities.data, kind, usesFile)) return;
     submission.current = true;
     setPreparing(true);
     try {
       const saved = await workspace.client.flush();
       if (!saved || !mounted.current) return;
-      await feedback.client.submitProject(saved.project.current_revision, sourceJobId, replacementAssetId);
+      await feedback.client.submitProject(saved.project.current_revision, sourceJobId, replacementAssetId, fileMode);
       if (!mounted.current) return;
       const job = feedback.client.getState().job;
       if (job && job.job_id !== sourceJobId) {
@@ -92,7 +98,7 @@ function ProjectEditor({ route, workspace }) {
       <option value="draft">Saved draft</option>{savedJobs.map(job => <option key={job.id} value={job.id}>Revision {job.revision} · {job.state}</option>)}
     </select></div>}
     {route.draftView && running && <p className="project-notice">This project is processing. <RouteLink href={projectHref(projectId, { jobId: running.id })}>View the saved job</RouteLink></p>}
-    {kind === "clips" && <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} />}
+    {kind === "clips" && <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} fileDisabled={fileDisabled} />}
     {kind === "template" && <ShortsCreator {...feature} />}
     {kind === "story" && <ScriptToVideo {...feature} />}
   </>;

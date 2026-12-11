@@ -32,15 +32,45 @@ const id = value => {
   return value;
 };
 
+// XHR exposes native upload progress, including completion of the transfer
+// while the server is still decoding and validating the video.
+function sendUpload(url, { body, headers, signal }, onProgress) {
+  const xhr = new XMLHttpRequest();
+  const abort = () => xhr.abort();
+  const aborted = () => new DOMException("Upload cancelled.", "AbortError");
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(aborted()); return; }
+    xhr.open("POST", url);
+    for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
+    const progress = event => {
+      if (event.lengthComputable && event.total > 0) onProgress(event.loaded, event.total);
+    };
+    xhr.upload.onprogress = progress;
+    xhr.upload.onload = progress;
+    xhr.onabort = () => reject(aborted());
+    xhr.onerror = xhr.ontimeout = () => reject(new Error("Upload connection interrupted."));
+    xhr.onload = () => {
+      if (xhr.status === 0) { reject(new Error("No upload response.")); return; }
+      resolve(new Response(xhr.responseText || null, { status: xhr.status }));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    xhr.send(body);
+  }).finally(() => signal?.removeEventListener("abort", abort));
+}
+
 export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch, storage = browserStorage(), clientId = localClientId(storage) } = {}) {
-  async function request(path, contract, { method = "GET", body, signal, key } = {}) {
+  async function request(path, contract, { method = "GET", body, signal, key, onUploadProgress } = {}) {
     const isForm = body instanceof FormData;
     let response;
     try {
-      response = await fetchImpl(`${base}${path}`, {
+      const options = {
         method, signal, headers: submissionHeaders(clientId, key, body && !isForm ? { "Content-Type": "application/json" } : undefined),
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
-      });
+      };
+      const url = base + path;
+      response = onUploadProgress && typeof XMLHttpRequest !== "undefined"
+        ? await sendUpload(url, options, onUploadProgress)
+        : await fetchImpl(url, options);
     } catch (error) {
       if (error.name === "AbortError") throw error;
       throw new Error("Cannot reach Clipr. Check the connection and retry; your draft is kept in this tab.");
@@ -111,9 +141,10 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
     attach: (projectId, body, signal) => request(`/projects/${id(projectId)}/assets`, "ProjectRevision", {
       method: "POST", body: checked("AssetReference", body), signal,
     }),
-    upload: (file, signal, sourceJobId) => {
+    upload: (file, signal, sourceJobId, onUploadProgress, forAutomaticClips = false) => {
       const body = new FormData(); body.append("file", file);
-      return request(sourceJobId ? `/jobs/${id(sourceJobId)}/source-upload` : "/assets/upload", "Asset", { method: "POST", body, signal });
+      const path = sourceJobId ? `/jobs/${id(sourceJobId)}/source-upload` : forAutomaticClips ? "/assets/clip-source" : "/assets/upload";
+      return request(path, "Asset", { method: "POST", body, signal, onUploadProgress });
     },
     importYouTube: (url, signal) => request("/assets/youtube", "Asset", {
       method: "POST", body: checked("YouTubeImport", { url }), signal,

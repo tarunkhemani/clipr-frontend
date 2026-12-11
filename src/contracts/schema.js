@@ -1018,6 +1018,20 @@ export default {
           ],
           "default": null,
           "title": "Source Asset Id"
+        },
+        "file_mode": {
+          "anyOf": [
+            {
+              "const": "automatic",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Remember the automatic clipping choice when reopening this file draft.",
+          "title": "File Mode"
         }
       },
       "title": "ClipDraft",
@@ -4684,6 +4698,20 @@ export default {
           ],
           "default": null,
           "title": "Replacement Asset Id"
+        },
+        "file_mode": {
+          "anyOf": [
+            {
+              "const": "automatic",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Find clips automatically in the uploaded video attached to this clip draft.",
+          "title": "File Mode"
         }
       },
       "required": [

@@ -161,6 +161,41 @@ test("YouTube import uses the checked endpoint and retains useful failures", asy
   assert.throws(() => client.importYouTube(""), /Invalid YouTubeImport/);
 });
 
+test("device video uploads report progress, preserve server errors and support cancellation", async t => {
+  const previous = globalThis.XMLHttpRequest;
+  let sent;
+  globalThis.XMLHttpRequest = class {
+    upload = {};
+    headers = {};
+    open(method, url) { this.method = method; this.url = url; }
+    setRequestHeader(key, value) { this.headers[key] = value; }
+    send(body) { this.body = body; sent = this; }
+    abort() { this.onabort(); }
+  };
+  t.after(() => { if (previous) globalThis.XMLHttpRequest = previous; else delete globalThis.XMLHttpRequest; });
+  const client = createProjectClient({ clientId: "device-test" });
+  const progress = [];
+  const file = new File(["video"], "original.mp4", { type: "video/mp4" });
+  const report = (sentBytes, totalBytes) => progress.push([sentBytes, totalBytes]);
+  const upload = client.upload(file, undefined, undefined, report, true);
+  assert.equal(sent.url, "/api/v1/assets/clip-source");
+  assert.equal(sent.body.get("file").name, "original.mp4");
+  assert.equal(sent.headers["x-clipr-client-id"], "device-test");
+  sent.upload.onprogress({ lengthComputable: true, loaded: 4, total: 12 });
+  sent.upload.onload({ lengthComputable: true, loaded: 12, total: 12 });
+  assert.deepEqual(progress, [[4, 12], [12, 12]]);
+  sent.status = 413;
+  sent.responseText = JSON.stringify({ error: { code: "import_too_large", message: "Too large", stage: "import", retryable: false, trace_id: "file-test" } });
+  sent.onload();
+  await assert.rejects(upload, error => error instanceof ProjectApiError && error.status === 413 && error.code === "import_too_large");
+
+  const controller = new AbortController();
+  const replacement = client.upload(file, controller.signal, projectId, report, true);
+  assert.equal(sent.url, `/api/v1/jobs/${projectId}/source-upload`);
+  controller.abort();
+  await assert.rejects(replacement, { name: "AbortError" });
+});
+
 test("proxy client rejects malformed timing and preserves busy errors", async () => {
   const client = createProjectClient({ fetchImpl: async (url, options) => {
     assert.equal(url, `/api/v1/assets/${projectId}/proxies`);

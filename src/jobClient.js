@@ -168,21 +168,26 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
         if (isCurrent(version) && error.name !== "AbortError") emit({ submitting: false, error: error.message, canRecover: true });
       }
     },
-    async submitProject(expectedRevision, sourceJobId, replacementAssetId) {
+    async submitProject(expectedRevision, sourceJobId, replacementAssetId, fileMode) {
       if (!projectId || !active || state.submitting || state.retrying || state.canRecover || (pending?.jobId && !state.job) || (state.job && !terminal.has(state.job.status))) return;
       invalidate();
       const version = generation;
       emit({ ...initial(), job: sourceJobId ? state.job : null, submitting: true });
-      const fingerprint = JSON.stringify([projectId, expectedRevision, ...[sourceJobId, replacementAssetId].filter(Boolean)]);
+      const fingerprint = JSON.stringify([projectId, expectedRevision, ...[sourceJobId, replacementAssetId, fileMode].filter(Boolean)]);
       storageKey = keyFor(scope);
       if (!pending || pending.fingerprint !== fingerprint || pending.clientId !== clientId) {
-        pending = { path: scope, projectId, fingerprint, clientId, key: newSubmissionId() };
+        // A reopened draft stays editable. Reuse its pending key on an explicit retry of the same revision.
+        const stored = readStored(storage, storageKey);
+        const sameAttempt = stored?.projectId === projectId && stored.path === scope && stored.clientId === clientId &&
+          stored.fingerprint === fingerprint && !stored.jobId && typeof stored.key === "string" && stored.key.length > 0;
+        pending = { path: scope, projectId, fingerprint, clientId, key: sameAttempt ? stored.key : newSubmissionId() };
       }
       persist();
       try {
         const saved = await projectRequest("createCreation", [projectId, { schema_version: 1, expected_revision: expectedRevision,
           client_id: clientId, idempotency_key: pending.key, ...(sourceJobId ? { source_job_id: sourceJobId } : {}),
-          ...(replacementAssetId ? { replacement_asset_id: replacementAssetId } : {}) }], version);
+          ...(replacementAssetId ? { replacement_asset_id: replacementAssetId } : {}),
+          ...(fileMode ? { file_mode: fileMode } : {}) }], version);
         if (!isCurrent(version)) return;
         if (saved.project_id !== projectId || saved.revision !== expectedRevision + 1 || saved.idempotency_key !== pending.key || saved.client_id !== clientId) {
           throw requestError("Clipr returned a different project submission. Check the saved job before trying again.");

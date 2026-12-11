@@ -98,5 +98,7 @@ test("capability checks allow queued work and keep live verification separate fr
   assert.equal(creationAvailable({ ...ready, projects: false }, "story"), false);
   assert.equal(creationAvailable({ ...ready, asset_upload: false }, "template"), false);
   assert.equal(creationAvailable({ ...ready, url_import: false }, "clips"), false);
+  assert.equal(creationAvailable({ ...ready, url_import: false }, "clips", true), true);
+  assert.match(capabilityMessage({ ...ready, url_import: false }, "clips"), /Choose a video file/);
   assert.match(capabilityMessage({ ...ready, durable_jobs: false }, "story"), /saved input is kept/);
 });
