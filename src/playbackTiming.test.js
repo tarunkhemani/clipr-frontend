@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeGroupIndex, activeWordIds, captionVtt, formatTime, secondsToUs, sourceClocks, sourceSeekOptions } from "./playbackTiming.js";
+import { activeGroupIndex, activeWordIds, captionVtt, formatTime, outputTimeUs, secondsToUs, sourceClocks, sourceSeekOptions } from "./playbackTiming.js";
 
 const span = (start_us, end_us) => ({ start_us, end_us });
 const first = { id: "first", text: "Go, go!", timeline: span(100003, 650009), word_ids: ["occurrence-1", "occurrence-2"],
@@ -57,6 +57,17 @@ test("looping backgrounds show the source loop while narration retains its indep
   assert.deepEqual(sourceClocks(manifest, 600000), [{ label: "Source", assetId: "background", timeUs: 0, loop: true },
     { label: "Narration", assetId: "audio", timeUs: 600123, loop: false }]);
   assert.equal(sourceClocks(manifest, 1_700_003)[0].timeUs, 500003);
+});
+
+test("accelerated playback seeks on the output clock and clamps the last encoded frame to the source cut", () => {
+  const manifest = { clip_rate: "3/2", output_duration_us: 20_033_334, sequence: { duration_us: 30_000_001,
+    items: [item("cut", "source", span(10_000_000, 40_000_001), span(0, 30_000_001))], audio: [] },
+  sources: [{ asset_id: "source", duration_us: 50_000_000 }], loop_asset_ids: [] };
+  assert.equal(outputTimeUs(manifest, manifest.sequence.duration_us), 20_000_001);
+  assert.equal(sourceClocks(manifest, 5_000_000)[0].timeUs, 17_500_000);
+  assert.equal(sourceClocks(manifest, 20_030_000)[0].timeUs, 40_000_001);
+  assert.deepEqual(sourceClocks(manifest, 20_033_335), []);
+  assert.deepEqual(sourceSeekOptions(manifest, "source", 17_500_001), [{ itemId: "cut", timeUs: 5_000_001 }]);
 });
 
 test("still images have no invented source clock and narration remains seekable", () => {

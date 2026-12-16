@@ -2,6 +2,16 @@
 export const secondsToUs = (seconds, durationUs) => Math.max(0, Math.min(durationUs,
   Number.isFinite(seconds) ? Math.round(seconds * 1_000_000) : 0));
 
+export function outputTimeUs(manifest, sequenceUs) {
+  const [numerator, denominator] = (manifest.clip_rate ?? "1/1").split("/").map(Number);
+  return Math.ceil(sequenceUs * denominator / numerator);
+}
+
+export function sequenceTimeUs(manifest, outputUs) {
+  const [numerator, denominator] = (manifest.clip_rate ?? "1/1").split("/").map(Number);
+  return Math.min(manifest.sequence.duration_us, Math.floor(outputUs * numerator / denominator));
+}
+
 export function formatTime(timeUs) {
   if (!Number.isSafeInteger(timeUs) || timeUs < 0) return "—";
   const ms = Math.floor(timeUs / 1000), seconds = Math.floor(ms / 1000);
@@ -25,7 +35,9 @@ export function activeWordIds(group, timeUs) {
   return new Set((group?.words || []).filter(word => word.timeline.start_us <= timeUs && timeUs < word.timeline.end_us).map(word => word.id));
 }
 
-export function sourceClocks(manifest, timeUs) {
+export function sourceClocks(manifest, outputUs) {
+  if (outputUs > (manifest.output_duration_us ?? manifest.sequence.duration_us)) return [];
+  const timeUs = sequenceTimeUs(manifest, outputUs);
   const sequence = manifest.sequence, sourceById = new Map(manifest.sources.map(source => [source.asset_id, source]));
   const active = item => item.timeline.start_us <= timeUs &&
     (timeUs < item.timeline.end_us || (timeUs === sequence.duration_us && item.timeline.end_us === timeUs));
@@ -46,7 +58,7 @@ export function sourceSeekOptions(manifest, assetId, sourceUs) {
   if (!Number.isSafeInteger(sourceUs) || sourceUs < 0) return [];
   return manifest.sequence.items.filter(item => item.asset_id === assetId && item.source &&
     !manifest.loop_asset_ids.includes(assetId) && item.source.start_us <= sourceUs && sourceUs < item.source.end_us)
-    .map(item => ({ itemId: item.id, timeUs: item.timeline.start_us + sourceUs - item.source.start_us }));
+    .map(item => ({ itemId: item.id, timeUs: outputTimeUs(manifest, item.timeline.start_us + sourceUs - item.source.start_us) }));
 }
 
 const escapeCue = text => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replace(/[\r\n]+/gu, " ");

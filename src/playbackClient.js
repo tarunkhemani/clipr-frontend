@@ -1,5 +1,6 @@
 import { createProjectClient } from "./projectClient.js";
 import schema from "./contracts/schema.js";
+import { outputTimeUs } from "./playbackTiming.js";
 
 const mediaReadTimeoutMs = 30000;
 
@@ -25,10 +26,14 @@ export function validatePlayback(manifest, { jobId, projectId, revision, assetId
     throw new Error("The saved playback has incomplete source coverage.");
   }
   const groups = manifest.captions?.groups || [], occurrences = new Set();
-  if (manifest.captions && manifest.captions.duration_us !== sequence.duration_us) throw new Error("The caption and video clocks disagree.");
+  const captionDuration = outputTimeUs(manifest, sequence.duration_us);
+  const outputDuration = manifest.output_duration_us ?? sequence.duration_us;
+  const accelerated = manifest.clip_rate && manifest.clip_rate !== "1/1";
+  if ((accelerated && manifest.output_duration_us == null) || outputDuration < captionDuration ||
+      (manifest.captions && manifest.captions.duration_us !== captionDuration)) throw new Error("The caption and video clocks disagree.");
   end = 0;
   for (const group of groups) {
-    if (group.timeline.start_us < end || group.timeline.end_us > sequence.duration_us) throw new Error("The saved captions have invalid intervals.");
+    if (group.timeline.start_us < end || group.timeline.end_us > captionDuration) throw new Error("The saved captions have invalid intervals.");
     end = group.timeline.end_us;
     for (const word of group.words) {
       if (occurrences.has(word.id) || word.timeline.start_us < group.timeline.start_us || word.timeline.end_us > group.timeline.end_us) {
@@ -40,7 +45,7 @@ export function validatePlayback(manifest, { jobId, projectId, revision, assetId
       group.word_ids.join(":") !== group.words.map(word => word.id).join(":"))) throw new Error("The saved caption text does not match its timed occurrences.");
   }
   if ((!manifest.clean_asset_id && manifest.thumbnails.length) || manifest.thumbnails.some((thumbnail, index) =>
-    thumbnail.time_us >= sequence.duration_us || (index && thumbnail.time_us <= manifest.thumbnails[index - 1].time_us))) {
+    thumbnail.time_us >= outputDuration || (index && thumbnail.time_us <= manifest.thumbnails[index - 1].time_us))) {
     throw new Error("The saved thumbnails do not match the sequence clock.");
   }
   return manifest;

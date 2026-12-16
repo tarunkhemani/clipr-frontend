@@ -1079,6 +1079,28 @@ export default {
           "title": "Include Gameplay",
           "type": "boolean"
         },
+        "clip_rate": {
+          "default": "1/1",
+          "enum": [
+            "1/1",
+            "5/4",
+            "3/2",
+            "2/1"
+          ],
+          "title": "Clip Rate",
+          "type": "string"
+        },
+        "gameplay_rate": {
+          "default": "1/1",
+          "enum": [
+            "1/1",
+            "5/4",
+            "3/2",
+            "2/1"
+          ],
+          "title": "Gameplay Rate",
+          "type": "string"
+        },
         "state": {
           "enum": [
             "ready",
@@ -1107,6 +1129,21 @@ export default {
           "pattern": "^[0-9a-f]{32}$",
           "title": "Media Asset Id",
           "type": "string"
+        },
+        "media_duration_us": {
+          "anyOf": [
+            {
+              "description": "Integer microseconds; never seconds or milliseconds.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Duration Us"
         },
         "export_id": {
           "anyOf": [
@@ -1170,6 +1207,42 @@ export default {
           ],
           "default": null,
           "title": "Include Gameplay"
+        },
+        "clip_rate": {
+          "anyOf": [
+            {
+              "enum": [
+                "1/1",
+                "5/4",
+                "3/2",
+                "2/1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Rate"
+        },
+        "gameplay_rate": {
+          "anyOf": [
+            {
+              "enum": [
+                "1/1",
+                "5/4",
+                "3/2",
+                "2/1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gameplay Rate"
         }
       },
       "required": [
@@ -1265,6 +1338,28 @@ export default {
         "include_gameplay": {
           "title": "Include Gameplay",
           "type": "boolean"
+        },
+        "clip_rate": {
+          "default": "1/1",
+          "enum": [
+            "1/1",
+            "5/4",
+            "3/2",
+            "2/1"
+          ],
+          "title": "Clip Rate",
+          "type": "string"
+        },
+        "gameplay_rate": {
+          "default": "1/1",
+          "enum": [
+            "1/1",
+            "5/4",
+            "3/2",
+            "2/1"
+          ],
+          "title": "Gameplay Rate",
+          "type": "string"
         },
         "include_captions": {
           "title": "Include Captions",
@@ -1473,6 +1568,42 @@ export default {
           ],
           "default": null,
           "title": "Include Gameplay"
+        },
+        "clip_rate": {
+          "anyOf": [
+            {
+              "enum": [
+                "1/1",
+                "5/4",
+                "3/2",
+                "2/1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Rate"
+        },
+        "gameplay_rate": {
+          "anyOf": [
+            {
+              "enum": [
+                "1/1",
+                "5/4",
+                "3/2",
+                "2/1"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gameplay Rate"
         },
         "include_captions": {
           "anyOf": [
@@ -4279,6 +4410,32 @@ export default {
         "sequence": {
           "$ref": "#/$defs/Sequence"
         },
+        "clip_rate": {
+          "default": "1/1",
+          "enum": [
+            "1/1",
+            "5/4",
+            "3/2",
+            "2/1"
+          ],
+          "title": "Clip Rate",
+          "type": "string"
+        },
+        "output_duration_us": {
+          "anyOf": [
+            {
+              "description": "Integer microseconds; never seconds or milliseconds.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Duration Us"
+        },
         "captions": {
           "anyOf": [
             {
@@ -5656,6 +5813,20 @@ export default {
         },
         "snapshot": {
           "$ref": "#/$defs/EditSnapshot"
+        },
+        "restore_from_revision": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Restore From Revision"
         }
       },
       "required": [

@@ -36,7 +36,6 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
       </> : !draft && <p className="job-muted">{singlePass ? "Selected in one transcript review."
         : "The score is an editorial suggestion. Audience response has not been measured."}</p>}
       <div style={s.cardBottom}>
-        <div style={s.duration}>{Number(clip.duration.toFixed(2))}s</div>
         {recommendation && <span className="job-muted">Source {formatTime(recommendation.source.start_us)} – {formatTime(recommendation.source.end_us)}</span>}
         {job.project_id && clip.asset_id && <RouteLink className="project-back"
           href={projectHref(job.project_id, { jobId: job.job_id, clipReview: clip.asset_id })}>Review cut</RouteLink>}

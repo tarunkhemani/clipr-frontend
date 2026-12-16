@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPlaybackClient } from "../playbackClient.js";
-import { activeGroupIndex, activeWordIds, captionVtt, formatTime, secondsToUs, sourceClocks } from "../playbackTiming.js";
+import { activeGroupIndex, activeWordIds, captionVtt, formatTime, secondsToUs, sequenceTimeUs, sourceClocks } from "../playbackTiming.js";
 import { boundedRead } from "../readClient.js";
 import "../ui/player.css";
 
@@ -91,7 +91,9 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
   const sliderId = useId(), captionId = useId();
   if (!client.current) client.current = createPlaybackClient();
   const identity = { jobId, projectId, revision, assetId: media.assetId };
-  const manifest = info.manifest, durationUs = manifest?.sequence.duration_us || Math.round((video.current?.duration || 0) * 1_000_000);
+  const manifest = info.manifest;
+  const outputDuration = manifest?.output_duration_us ?? manifest?.sequence.duration_us;
+  const durationUs = outputDuration || Math.round((video.current?.duration || 0) * 1_000_000);
   const draftUrl = captionsOn && preview.captionedUrl ? preview.captionedUrl : preview.url;
   const url = mode === "interactive" && draftUrl ? draftUrl : media.url;
 
@@ -132,7 +134,7 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
     const update = seconds => {
       if (disposed) return;
       const time = secondsToUs(seconds ?? element.currentTime,
-        manifest?.sequence.duration_us || Math.round((Number.isFinite(element.duration) ? element.duration : 0) * 1_000_000));
+        outputDuration || Math.round((Number.isFinite(element.duration) ? element.duration : 0) * 1_000_000));
       setTimeUs(time);
       if (position && !pending.current && element.readyState >= 1) position.current = {
         timeUs: time, playing: !element.paused, settings: { muted: element.muted, volume: element.volume, playbackRate: element.playbackRate },
@@ -263,7 +265,7 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
       <span>Preview only · {preview.captionedUrl ? "Saved caption placement" : "Browser caption styling"}</span>
     </div>}
     {ready && durationUs > 0 && <div className="player-timeline">
-      <dl className="player-clocks" aria-live="off"><div><dt>Sequence</dt><dd><output aria-live="off" aria-label="Sequence time">{formatTime(timeUs)}</output><span> / {formatTime(durationUs)}</span></dd></div>
+      <dl className="player-clocks" aria-live="off"><div><dt>Output</dt><dd><output aria-live="off" aria-label="Sequence time">{formatTime(timeUs)}</output><span> / {formatTime(durationUs)}</span></dd></div>
         {clocks.map(clock => <div key={clock.label + clock.assetId}><dt>{clock.label}{clock.loop ? " · looping" : ""}</dt>
           <dd><output aria-live="off" aria-label={clock.label + " time"} data-source-asset={clock.assetId}>{formatTime(clock.timeUs)}</output></dd></div>)}
       </dl>
@@ -285,7 +287,7 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
       <Transcript track={manifest.captions} timeUs={timeUs} onSeek={seek} />
     </>}
     {manifest && onOpenFraming && <div className="player-modes"><button onClick={() => {
-      const instant = secondsToUs(video.current?.currentTime || 0, manifest.sequence.duration_us);
+      const instant = sequenceTimeUs(manifest, secondsToUs(video.current?.currentTime || 0, durationUs));
       video.current?.pause(); onOpenFraming(Math.min(manifest.sequence.duration_us - 1, instant));
     }}>Correct framing</button></div>}
   </div>;
