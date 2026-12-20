@@ -28,7 +28,8 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
       {recommendation ? <>
         <div style={s.metaLabel}>TRANSCRIPT EVIDENCE</div>
         <blockquote style={s.hookText}>“{recommendation.evidence_quote}”</blockquote>
-        <p className="job-muted">Reviewed from the transcript.</p>
+        <p className="job-muted">{job.selection_summary ? "Opening, payoff and context reviewed from the source transcript."
+          : "Reviewed from the transcript."}</p>
         {recommendation.uncertainty.length > 0 && <div className="job-muted">
           <p>Details viewers may have to infer</p>
           <ul>{recommendation.uncertainty.map((guess, index) => <li key={index}>{guess}</li>)}</ul>

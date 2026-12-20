@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { checked, createProjectClient, ProjectApiError } from "./projectClient.js";
 
 const projectId = "a".repeat(32);
+test("the capability contract accepts servers with and without style support", () => {
+  const legacy = { projects: true, asset_upload: true };
+  assert.deepEqual(checked("VersionedCapabilities", legacy), legacy);
+  assert.equal(checked("VersionedCapabilities", { ...legacy, style_clips: true }).style_clips, true);
+});
+
 test("draft and creation clients retain revision guards, stable save keys and independent project URLs", async () => {
   const calls = [], saveId = "b".repeat(32);
   const workspace = { project: { id: projectId, name: "Saved draft", kind: "story", current_revision: 2,

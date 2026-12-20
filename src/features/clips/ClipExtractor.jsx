@@ -7,6 +7,8 @@ import { SubmissionFeedback } from "../../components/SubmissionFeedback.jsx";
 import { JobError } from "../../components/JobError.jsx";
 import { ClipCard } from "./ClipCard.jsx";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
+import { ClipSearchSummary, ClipStyleFields } from "./ClipStyleFields.jsx";
+import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { resultMessage } from "../../jobPresentation.js";
@@ -36,8 +38,9 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, onSubmit, onReset, onEditDraft, onOpenFraming, onReselect }) {
-  const { url, source_asset_id: upload, audience, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled,
+  onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onRestyle, restyleDisabled }) {
+  const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
   const [replacement, setReplacement] = useState(null);
   const [manualChoice, setManualChoice] = useState(false);
@@ -45,7 +48,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const manualFile = upload ? workspace.draft.file_mode !== "automatic" : manualChoice;
   const [invalidLength, setInvalidLength] = useState(false);
   const invalidRange = !manualFile && min != null && max != null && min > max;
-  const invalidPreferences = !manualFile && (invalidRange || invalidLength);
+  const missingCustomDetail = styleEnabled && style === "custom" && !audience?.trim();
+  const unavailableStyle = styleEnabled === false && style && style !== "best";
+  const invalidPreferences = !manualFile && (invalidRange || invalidLength || missingCustomDetail || unavailableStyle);
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
 
   const { job, submitting, setError } = feedback;
@@ -98,6 +103,11 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       <JobFeedback {...feedback} onReset={onEditDraft} />
       {!job && (
         <form style={s.inputSection} className="creation-form" onSubmit={handleSubmit}>
+          {!manualFile && styleEnabled && <ClipStyleFields draft={workspace.draft} onEdit={edit} disabled={busy} />}
+          {!manualFile && unavailableStyle && <div className="project-notice">
+            <p>{clipStyles[style][0]} is saved in this draft. This server currently offers Best overall.</p>
+            <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
+          </div>}
           {!upload && !manualFile && <>
             <label style={s.sectionTitle} htmlFor="clip-url">YouTube URL</label>
             <div style={s.inputRow} className="clip-input-row">
@@ -130,10 +140,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           {!manualFile && <fieldset className="clip-preferences" disabled={busy}
             onChange={event => setInvalidLength(Boolean(event.currentTarget.querySelector("input:invalid")))}>
               <legend>Clip preferences (optional)</legend>
-              <label htmlFor="clip-audience">Audience</label>
-              <textarea id="clip-audience" style={s.textarea} rows={2} maxLength={500}
-                placeholder="Interested newcomers" value={audience ?? ""}
-                onChange={event => edit("audience", event.target.value || undefined)} />
+              {styleEnabled === false && <><label htmlFor="clip-audience">Audience</label>
+                <textarea id="clip-audience" style={s.textarea} rows={2} maxLength={500}
+                  placeholder="Interested newcomers" value={audience ?? ""}
+                  onChange={event => edit("audience", event.target.value || undefined)} /></>}
               <div className="clip-preference-limits">
                 <DurationInput id="clip-min-duration" label="Minimum length (seconds)" value={min} invalid={invalidRange}
                   onChange={value => edit("min_duration_seconds", value)} />
@@ -148,7 +158,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                   </select>
                 </div>
               </div>
-              <p id="clip-limits-help" className={invalidPreferences ? "clip-limit-error" : undefined} aria-live="polite">
+              <p id="clip-limits-help" className={invalidRange || invalidLength ? "clip-limit-error" : undefined} aria-live="polite">
                 {invalidRange ? "Minimum length must be at or below maximum length."
                   : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 1 to 88 seconds."}
               </p>
@@ -156,6 +166,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           <SubmissionFeedback {...feedback} />
         </form>
       )}
+
+      {job?.selection_summary && <ClipSearchSummary summary={job.selection_summary} message={noCandidates ? job.message : undefined} />}
 
       {isProcessing && <>
         <ProcessingView job={job} steps={CLIP_STEPS} />
@@ -207,6 +219,19 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             {(sourceReady || noCandidates) && job.project_id && <RouteLink className="project-back"
               href={projectHref(job.project_id, { jobId: job.job_id, clipReview: "source" })}>Choose a manual interval</RouteLink>}
           </div>
+          {styleEnabled && onRestyle && matchesClipSource(workspace.draft, job.selection_source) &&
+            <details className="clip-restyle" key={job.job_id}>
+              <summary>Try another style</summary>
+              <form onSubmit={event => {
+                event.preventDefault();
+                if (!restyleDisabled && !invalidPreferences) onRestyle(job);
+              }}>
+                <ClipStyleFields draft={workspace.draft} onEdit={edit} disabled={busy} />
+                <button className="job-button" disabled={restyleDisabled || invalidPreferences}>
+                  {submitting ? "Starting…" : "Find clips in this style"}
+                </button>
+              </form>
+            </details>}
           <div style={s.clipsGrid}>
             {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} onEditDraft={onEditDraft}
               onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}

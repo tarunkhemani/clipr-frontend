@@ -77,6 +77,24 @@ test("automatic file submissions retain the retry key and stay distinct from man
   assert.notEqual(requests[3].idempotency_key, requests[0].idempotency_key);
 });
 
+test("style selection has a separate submission key from retrying the same saved job", async t => {
+  const requests = [];
+  const client = createJobClient(() => {}, { scope: "/process", projectId, restore: false, clientId: "browser", storage: storage(),
+    projectClient: { createCreation: async (id, body) => {
+      requests.push(body);
+      throw Object.assign(new Error("Full queue"), { status: 429 });
+    } } });
+  t.after(() => client.dispose());
+  await client.submitProject(2, jobId);
+  await client.submitProject(2, jobId, undefined, undefined, "new_style");
+  await client.submitProject(2, jobId, undefined, undefined, "new_style");
+  assert.equal(requests[0].selection_mode, undefined);
+  assert.equal(requests[1].selection_mode, "new_style");
+  assert.equal(requests[1].source_job_id, jobId);
+  assert.notEqual(requests[1].idempotency_key, requests[0].idempotency_key);
+  assert.deepEqual(requests[2], requests[1]);
+});
+
 test("project identities coexist and reload without clobbering another project of the same type", async t => {
   const memory = storage(), jobs = [], clients = [];
   for (const [id, savedId] of [[projectId, jobId], ["d".repeat(32), "e".repeat(32)]]) {

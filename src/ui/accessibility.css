@@ -28,6 +28,17 @@ legend + * { clear: both; }
 .clip-layout-options input { margin: 0; accent-color: #c8f000; }
 .clip-layout p { margin: 8px 0 0; color: #b5b5b5; }
 .creation-form input[aria-invalid="true"], .creation-form textarea[aria-invalid="true"] { border-color: #ffb894 !important; }
+.clip-style-fields { max-width: 700px; margin: 0 auto 20px; padding: 0; text-align: left; color: var(--project-text); font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-style-fields label { display: block; margin-bottom: 6px; }
+.clip-style-fields select { box-sizing: border-box; }
+.clip-style-fields textarea { margin-bottom: 0 !important; }
+.clip-style-fields p { margin: 6px 0 14px; color: var(--project-muted); }
+.clip-search-summary { margin: 0 0 18px; padding-left: 12px; border-left: 2px solid var(--project-accent); color: var(--project-muted); font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-search-summary p { margin: 4px 0; }
+.clip-search-summary strong { color: var(--project-text); }
+.clip-restyle { max-width: 700px; margin: 0 0 20px; border-block: 1px solid var(--project-rule); }
+.clip-restyle summary { padding: 11px 0; box-sizing: border-box; cursor: pointer; color: var(--project-accent); font: 600 14px/1.5 'Segoe UI', sans-serif; }
+.clip-restyle form { margin: 0 0 14px; }
 .clip-preferences { max-width: 700px; margin: 24px auto 18px; padding: 0; text-align: left; color: #b0b0b0; font: 14px/1.5 'Segoe UI', sans-serif; }
 .clip-preferences legend { color: #fff; margin-bottom: 10px; }
 .clip-preferences label { margin-bottom: 6px; }

@@ -1,0 +1,37 @@
+import { useId } from "react";
+import { styles as s } from "../../ui/styles.js";
+import { clipStyles } from "./clipStyles.js";
+
+export function ClipStyleFields({ draft, onEdit, disabled }) {
+  const id = useId();
+  const style = draft.clip_style ?? "best";
+  const custom = style === "custom";
+  return <fieldset className="clip-style-fields" disabled={disabled}>
+    <label htmlFor={`${id}-style`}>What kind of clips?</label>
+    <select id={`${id}-style`} style={s.select} value={style} aria-describedby={`${id}-example`}
+      onChange={event => onEdit("clip_style", event.target.value)}>
+      {Object.entries(clipStyles).map(([value, [label]]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <p id={`${id}-example`}>{clipStyles[style][1]}</p>
+    <label htmlFor={`${id}-detail`}>Audience or extra detail {custom ? "(required)" : "(optional)"}</label>
+    <textarea id={`${id}-detail`} rows={2} maxLength={500} style={s.textarea} value={draft.audience ?? ""}
+      required={custom} onChange={event => onEdit("audience", event.target.value || undefined)} />
+  </fieldset>;
+}
+
+export function ClipSearchSummary({ summary, message }) {
+  const { style, examined_lines: examined, eligible_lines: eligible, timing_excluded_lines: excluded,
+    timing_gap_count: gaps, reviewed_cuts: reviewed, review_status: status, reason, youtube_evidence_notes: evidence } = summary;
+  return <section className="clip-search-summary" aria-label="Saved clip search">
+    <p><strong>{clipStyles[style]?.[0] ?? "Clip search"}</strong></p>
+    {examined != null && eligible != null && <p>Examined {examined} of {eligible} eligible transcript lines.
+      {eligible > examined && ` ${eligible - examined} eligible lines were unexamined.`}</p>}
+    {excluded > 0 && <p>Excluded {excluded} {excluded === 1 ? "line" : "lines"} with uncertain timing.</p>}
+    {gaps > 0 && <p>{gaps} {gaps === 1 ? "gap" : "gaps"} in transcript timing.</p>}
+    {reviewed > 0 && <p>Checked {reviewed} {reviewed === 1 ? "cut" : "cuts"} against the source transcript.</p>}
+    {status === "incomplete" && <p>Source review was incomplete.</p>}
+    {status === "unfinished" && <p>Clip search ended before review finished.</p>}
+    {reason && !message?.includes(reason) && <p>{reason}</p>}
+    {evidence?.length > 0 && <p>{evidence.join(" ")}</p>}
+  </section>;
+}

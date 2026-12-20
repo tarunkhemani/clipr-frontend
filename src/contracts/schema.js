@@ -939,6 +939,27 @@ export default {
           "default": null,
           "title": "Include Captions"
         },
+        "clip_style": {
+          "anyOf": [
+            {
+              "enum": [
+                "best",
+                "funny",
+                "motivational",
+                "interesting",
+                "debate",
+                "story",
+                "custom"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Clip Style"
+        },
         "audience": {
           "anyOf": [
             {
@@ -4843,6 +4864,20 @@ export default {
           "default": null,
           "title": "Source Job Id"
         },
+        "selection_mode": {
+          "anyOf": [
+            {
+              "const": "new_style",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Run fresh clip selection with the retained source and analysis from source_job_id.",
+          "title": "Selection Mode"
+        },
         "replacement_asset_id": {
           "anyOf": [
             {
@@ -7000,6 +7035,11 @@ export default {
         "project_drafts": {
           "default": false,
           "title": "Project Drafts",
+          "type": "boolean"
+        },
+        "style_clips": {
+          "default": false,
+          "title": "Style Clips",
           "type": "boolean"
         },
         "asset_upload": {
