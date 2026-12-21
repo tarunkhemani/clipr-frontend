@@ -1067,6 +1067,36 @@ export default {
           "title": "Schema Version",
           "type": "integer"
         },
+        "server_time_us": {
+          "anyOf": [
+            {
+              "description": "Integer microseconds; never seconds or milliseconds.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Server Time Us"
+        },
+        "expires_us": {
+          "anyOf": [
+            {
+              "description": "Integer microseconds; never seconds or milliseconds.",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires Us"
+        },
         "project_id": {
           "pattern": "^[0-9a-f]{32}$",
           "title": "Project Id",

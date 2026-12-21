@@ -8,16 +8,38 @@ import { SpeedChoice } from "./SpeedChoice.jsx";
 
 export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
   const api = useRef(null), mutation = useRef(null);
+  const [now, setNow] = useState(() => performance.now());
+  const clock = useRef(null);
   if (!api.current) api.current = createProjectClient();
   const [saving, setSaving] = useState(null), [saveError, setSaveError] = useState("");
   const { data: version, loading, error, refresh } = useRead(async signal => {
+    const requestedAt = performance.now();
     const result = await api.current.clipOutput(job.job_id, clip.asset_id, signal);
     if (result.job_id !== job.job_id || result.project_id !== job.project_id || result.output_asset_id !== clip.asset_id) {
       throw new Error("These settings belong to a different clip.");
     }
+    clock.current = result.expires_us == null ? null : {
+      deadline: requestedAt + (result.expires_us - result.server_time_us) / 1000,
+      date: new Date(result.expires_us / 1000),
+    };
+    setNow(performance.now());
     return result;
   }, "Loading this clip’s settings timed out.");
   const rendering = ["queued", "running"].includes(version?.state);
+  const seconds = clock.current ? Math.max(0, Math.ceil((clock.current.deadline - now) / 1000)) : null;
+  const expired = seconds === 0;
+  useEffect(() => {
+    if (!version?.expires_us) return;
+    const sync = () => { if (document.visibilityState === "visible") refresh(); };
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  }, [version?.expires_us, refresh]);
+  useEffect(() => {
+    if (seconds === null || expired) return;
+    const tick = () => setNow(performance.now());
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [version, expired]);
   const ready = version?.state === "ready";
   const needsExport = version && !ready && !rendering;
   useEffect(() => {
@@ -55,6 +77,11 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
   const original = !version || version.media_asset_id === clip.asset_id;
   const duration = Number(((version?.media_duration_us ?? clip.duration * 1_000_000) / 1_000_000).toFixed(2));
   return <>
+    {seconds !== null && <div className={seconds <= 300 ? "project-notice" : "player-note"}>
+      <strong>{expired ? "Download expired" : seconds <= 300 ? "Download soon" : "Download available"}</strong>
+      {" · "}<time dateTime={clock.current.date.toISOString()}>{clock.current.date.toLocaleString()}</time>
+      {!expired && <span role="timer"> · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} remaining</span>}
+    </div>}
     {version?.editable && <div className="player-caption-choice clip-output-choice">
       <label><input type="checkbox" checked={included} disabled={saving !== null || loading}
         onChange={event => saveOptions({ include_captions: event.target.checked })} />Captions in this clip</label>
@@ -66,7 +93,13 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
     {(saving !== null || rendering) && <p className="player-note" role="status">
       Preparing clip {clip.clip_number}… Your download will appear here.
     </p>}
-    {needsExport && <div className="player-issue" role="status">
+    {expired && !rendering && <div className="player-issue">
+      <p>If the saved source is missing, upload the original video again.</p>
+      {version?.editable && <button className="job-button" disabled={saving !== null || loading}
+        onClick={() => saveOptions({ include_captions: version.include_captions })}>Recreate MP4</button>}
+      <button className="project-button" onClick={onEditDraft}>Open saved input</button>
+    </div>}
+    {needsExport && !expired && <div className="player-issue" role="status">
       <p>{version.state === "unscheduled" ? "This clip has a saved edit ready to export." : "The edited MP4 could not be prepared."}</p>
       <button className="job-button" disabled={saving !== null || loading}
         onClick={() => saveOptions({ include_captions: version.include_captions })}>Prepare edited MP4</button>
@@ -74,7 +107,7 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
     {(error || saveError) && <div className="player-issue" role="alert"><p>{error || saveError}</p>
       <button className="job-button" disabled={loading} onClick={() => { setSaveError(""); refresh(); }}>Check saved version</button>
     </div>}
-    {!version && !error ? <p role="status">Loading clip…</p> : <VideoPlayer job={mediaJob} assetId={version?.media_asset_id ?? clip.asset_id} title={"Clip " + clip.clip_number + " preview"}
+    {expired ? null : !version && !error ? <p role="status">Loading clip…</p> : <VideoPlayer job={mediaJob} assetId={version?.media_asset_id ?? clip.asset_id} title={"Clip " + clip.clip_number + " preview"}
       downloadName={"clip_" + clip.clip_number + ".mp4"} downloadLabel={ready ? "↓ DOWNLOAD" : "↓ DOWNLOAD ORIGINAL MP4"}
       hideDownload={saving !== null || rendering || Boolean(error && version)}
       originalPreview={Boolean(version && !ready)} rememberPosition onEditDraft={onEditDraft}

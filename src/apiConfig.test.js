@@ -27,6 +27,10 @@ test("configured media links distinguish inline playback from attachment downloa
   assert.equal(client.assetUrl(assetId), `https://media.example/api/v1/assets/${assetId}/content`);
   assert.equal(client.assetUrl(assetId, { inline: true }), `https://media.example/api/v1/assets/${assetId}/content?inline=true`);
   assert.equal(client.exportUrl(assetId, { inline: true }), `https://media.example/api/v1/exports/${assetId}/content?inline=true`);
+  const jobId = "b".repeat(32);
+  assert.equal(client.assetUrl(assetId, { inline: true, jobId }), client.assetUrl(assetId) + "?inline=true&job_id=" + jobId);
+  assert.equal(client.assetUrl(assetId, { jobId }), client.assetUrl(assetId) + "?job_id=" + jobId);
+  assert.throws(() => client.assetUrl(assetId, { jobId: "../job" }), /identifier/);
   assert.throws(() => client.assetUrl("../source", { inline: true }), /identifier/);
 });
 

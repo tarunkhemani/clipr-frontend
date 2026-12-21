@@ -8,7 +8,7 @@ function unavailable(message, code) {
 
 // Read the output captured by the job, even if the project has newer revisions.
 export function createResultPlayerClient({ projectClient = createProjectClient() } = {}) {
-  async function check(assetId, signal) {
+  async function check(assetId, signal, jobId) {
     const asset = await projectClient.asset(assetId, signal);
     if (asset.id !== assetId) throw new Error("Clipr returned a different preview asset.");
     if (["expiring", "expired"].includes(asset.availability)) {
@@ -18,8 +18,8 @@ export function createResultPlayerClient({ projectClient = createProjectClient()
       throw unavailable("This output file is missing. Restore the file and retry, or create a new output from your saved input.", "asset_missing");
     }
     if (asset.metadata.kind !== "video") throw new Error("The saved output is not a video.");
-    await projectClient.checkAssetContent(assetId, signal);
-    return { assetId, url: projectClient.assetUrl(assetId, { inline: true }), downloadUrl: projectClient.assetUrl(assetId) };
+    await projectClient.checkAssetContent(assetId, signal, "video", jobId);
+    return { assetId, url: projectClient.assetUrl(assetId, { inline: true, jobId }), downloadUrl: projectClient.assetUrl(assetId, { jobId }) };
   }
   return {
     check,
@@ -40,7 +40,7 @@ export function createResultPlayerClient({ projectClient = createProjectClient()
       if (!render.artifact_ids.includes(assetId) || !job.artifact_ids.includes(assetId)) {
         throw new Error("The preview asset is not a validated output of this saved job.");
       }
-      return { ...(await check(assetId, signal)), projectId, revision };
+      return { ...(await check(assetId, signal, jobId)), projectId, revision };
     },
   };
 }

@@ -84,9 +84,16 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
     }
     return checked(contract, result);
   }
-  async function checkAssetContent(assetId, signal, kind = "video") {
+  function assetUrl(assetId, { inline = false, jobId } = {}) {
+    const params = new URLSearchParams();
+    if (inline) params.set("inline", "true");
+    if (jobId != null) params.set("job_id", id(jobId));
+    return base + "/assets/" + id(assetId) + "/content" + (params.size ? "?" + params : "");
+  }
+
+  async function checkAssetContent(assetId, signal, kind = "video", jobId) {
     if (!["video", "image"].includes(kind)) throw new Error("Invalid preview media kind.");
-    const path = base + "/assets/" + id(assetId) + "/content?inline=true";
+    const path = assetUrl(assetId, { inline: true, jobId });
     let response;
     try {
       response = await fetchImpl(path, {
@@ -165,7 +172,7 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
       method: "POST", body: checked("NarrationRequest", body), signal,
     }),
     narration: (narrationId, signal) => request(`/narrations/${id(narrationId)}`, "Narration", { signal }),
-    assetUrl: (assetId, { inline = false } = {}) => `${base}/assets/${id(assetId)}/content${inline ? "?inline=true" : ""}`,
+    assetUrl,
     exports: (projectId, signal) => request(`/projects/${id(projectId)}/exports`, "Export[]", { signal }),
     createPreview: (projectId, body, signal) => request(`/projects/${id(projectId)}/previews`, "Export", {
       method: "POST", body: checked("PreviewRequest", body), signal,

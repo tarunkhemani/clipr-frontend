@@ -107,7 +107,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       if (job.project_id !== route.projectId || job.kind !== "clip_extraction") throw new Error("This job belongs to a different project.");
       const value = checkReview(await api.current.clipReview(job.id, job.revision, outputId, signal), route, job.revision, outputId);
       await Promise.all([api.current.checkAssetContent(value.source_asset.id, signal),
-        ...(outputId ? [api.current.checkAssetContent(outputId, signal)] : [])]);
+        ...(outputId ? [api.current.checkAssetContent(outputId, signal, "video", route.jobId)] : [])]);
       return value;
     }, controller, 30000, "Loading the saved clip review timed out.").then(value => {
       if (!controller.signal.aborted) {
@@ -309,7 +309,7 @@ export default function ClipReviewPage({ route, onSaved }) {
         aria-label={view === "cut" ? "Suggested cut" : view === "saved" ? "Saved edit preview" :
           context ? (view === "before" ? "Previous turn" : "Following turn") : "Saved source video"}
         controls playsInline preload="metadata"
-        src={api.current.assetUrl(view === "cut" ? outputId : view === "saved" ? preview.asset_id : review.source_asset.id, { inline: true })}
+        src={api.current.assetUrl(view === "cut" ? outputId : view === "saved" ? preview.asset_id : review.source_asset.id, { inline: true, jobId: view === "cut" ? route.jobId : undefined })}
         onLoadedMetadata={event => {
           const element = event.currentTarget;
           const range = context?.source || (view === "source" ? audition.current : null);

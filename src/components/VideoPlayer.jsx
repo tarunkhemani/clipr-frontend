@@ -41,7 +41,7 @@ export function VideoPlayer({ job, assetId, title = "Video preview", downloadNam
     setState(value => ({ ...value, downloading: forDownload, checkingFile: !forDownload,
       ...(!forDownload ? { error: "Checking the preview file…" } : {}) }));
     try {
-      await boundedRead(signal => client.current.check(current.media.assetId, signal), controller, 30000,
+      await boundedRead(signal => client.current.check(current.media.assetId, signal, jobId), controller, 30000,
         "Checking the output file timed out. Retry to reconnect.");
       if (visibleKey.current !== key || controller.signal.aborted) return;
       if (forDownload) {
