@@ -94,7 +94,7 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
       Preparing clip {clip.clip_number}… Your download will appear here.
     </p>}
     {expired && !rendering && <div className="player-issue">
-      <p>If the saved source is missing, upload the original video again.</p>
+      {!version?.editable && <p>Open the saved input to submit the video link again or upload the original file.</p>}
       {version?.editable && <button className="job-button" disabled={saving !== null || loading}
         onClick={() => saveOptions({ include_captions: version.include_captions })}>Recreate MP4</button>}
       <button className="project-button" onClick={onEditDraft}>Open saved input</button>
