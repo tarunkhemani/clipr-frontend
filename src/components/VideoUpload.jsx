@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createProjectClient } from "../projectClient.js";
 
-export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purpose, disabled, sourceJobId, automatic = false }) {
+export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purpose, disabled, sourceJobId, automatic = false, waitForConsent = false }) {
   const inputId = useId(), statusId = useId(), hintId = useId();
   const [state, setState] = useState({ uploading: false, asset: null, error: "", loading: Boolean(assetId), percent: null });
   const [retry, setRetry] = useState(0);
@@ -12,6 +12,7 @@ export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purp
   const source = purpose === "source";
   const label = source ? "Source video" : "Background video";
   const hint = sourceJobId ? "Choose or drop the video from this YouTube link. Clipping starts after upload with your saved settings."
+    : waitForConsent ? "Attach your original video. Confirm the publishing settings below to start clipping."
     : automatic ? "Choose or drop a video from your device. Clipping starts after upload with your current settings."
     : "Choose or drop a video to review and frame a cut manually.";
   useEffect(() => {

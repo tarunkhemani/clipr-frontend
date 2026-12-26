@@ -6,6 +6,8 @@ import { ProcessingView } from "../../components/ProcessingView.jsx";
 import { SubmissionFeedback } from "../../components/SubmissionFeedback.jsx";
 import { JobError } from "../../components/JobError.jsx";
 import { ClipCard } from "./ClipCard.jsx";
+import { PublishingOptions, PublishingSummary, usePublishingStatus } from "./Publishing.jsx";
+import { batchRequest } from "./publishing.js";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
@@ -38,7 +40,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -54,8 +56,14 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
 
   const { job, submitting, setError } = feedback;
+  const [optIn, setOptIn] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const publishing = simulation && optIn && !manualFile;
+  const status = usePublishingStatus(simulation && ["done", "partial"].includes(job?.status) ? job.job_id : null);
+  useEffect(() => { setConfirmed(false); }, [upload, url, manualFile]);
   const busy = uploading || submitting;
   function chooseManual(enabled) {
+    setOptIn(false);
     if (upload) workspace.client.edit({ draft: { source_asset_id: upload, file_mode: enabled ? undefined : "automatic" } });
     setManualChoice(enabled);
     setInvalidLength(false);
@@ -64,7 +72,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   function fileReady(assetId) {
     workspace.client.edit({ draft: { source_asset_id: assetId, file_mode: manualFile ? undefined : "automatic" } });
     setError("");
-    if (!manualFile && !fileDisabled && !invalidPreferences) onSubmit(undefined, undefined, "automatic");
+    if (!publishing && !manualFile && !fileDisabled && !invalidPreferences) onSubmit(undefined, undefined, "automatic");
   }
   function useLink() {
     workspace.client.edit({ draft: { source_asset_id: undefined, file_mode: undefined } });
@@ -75,6 +83,15 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const handleSubmit = event => {
     event.preventDefault();
     if (busy || invalidPreferences) return;
+    if (publishing) {
+      if (!confirmed || (upload ? fileDisabled : disabled)) return;
+      if (!upload && !url.trim()) { setError("Attach an original or enter its saved YouTube link."); return; }
+      try {
+        const request = batchRequest(new FormData(event.currentTarget));
+        onSubmit(undefined, undefined, upload ? "automatic" : undefined, undefined, request);
+      } catch (issue) { setError(issue.message); }
+      return;
+    }
     if (upload) {
       if (!fileDisabled) onSubmit(undefined, undefined, manualFile ? undefined : "automatic");
       return;
@@ -102,7 +119,14 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     <div>
       <JobFeedback {...feedback} onReset={onEditDraft} />
       {!job && (
-        <form style={s.inputSection} className="creation-form" onSubmit={handleSubmit}>
+        <form style={s.inputSection} className="creation-form" onSubmit={handleSubmit}
+          onChange={event => { if (event.target.name !== "confirmed") setConfirmed(false); }}>
+          {simulation && !manualFile && <div className="pub pub-switch">
+            <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
+              onChange={event => setOptIn(event.target.checked)} />
+              <strong>Publish all clips</strong><small>Simulation only</small></label>
+            {publishing && <p>Use a link already matched to your original, or attach the original below. Nothing goes live.</p>}
+          </div>}
           {!manualFile && styleEnabled && <ClipStyleFields draft={workspace.draft} onEdit={edit} disabled={busy} />}
           {!manualFile && unavailableStyle && <div className="project-notice">
             <p>{clipStyles[style][0]} is saved in this draft. This server currently offers Best overall.</p>
@@ -113,18 +137,18 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <div style={s.inputRow} className="clip-input-row">
                 <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
                 value={url} disabled={busy} onChange={event => edit("url", event.target.value)} />
-              <button style={s.btnPrimary} type="submit" disabled={disabled || invalidPreferences || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>
+              {!publishing && <button style={s.btnPrimary} type="submit" disabled={disabled || invalidPreferences || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
           </>}
           {(canUpload || upload || manualFile) && <div className="clip-device-source">
             <label className="clip-file-choice"><input type="checkbox" checked={manualFile} disabled={busy}
               onChange={event => chooseManual(event.target.checked)} />Choose a cut manually</label>
-            <VideoUpload purpose="source" assetId={upload} automatic={!manualFile} onBusy={setUploading}
+            <VideoUpload purpose="source" assetId={upload} automatic={!manualFile} onBusy={setUploading} waitForConsent={publishing}
               disabled={!canUpload || fileDisabled || invalidPreferences || submitting} onChange={fileReady} />
             {upload && <div className="clip-source-actions">
-              <button style={s.btnPrimary} type="submit" disabled={fileDisabled || busy || invalidPreferences}>
+              {!publishing && <button style={s.btnPrimary} type="submit" disabled={fileDisabled || busy || invalidPreferences}>
                 {submitting ? "Starting…" : manualFile ? "Review video" : "Find clips from this file"}
-              </button>
+              </button>}
               <button type="button" className="project-button subtle" disabled={busy}
                 onClick={useLink}>Use a YouTube link</button>
             </div>}
@@ -163,6 +187,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                   : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 1 to 88 seconds."}
               </p>
           </fieldset>}
+          {publishing && <PublishingOptions draft={workspace.draft} confirmed={confirmed} onConfirm={setConfirmed}
+            disabled={busy || invalidPreferences || (upload ? fileDisabled : disabled)} />}
           <SubmissionFeedback {...feedback} />
         </form>
       )}
@@ -232,8 +258,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                 </button>
               </form>
             </details>}
+          {simulation && <PublishingSummary status={status} />}
           <div style={s.clipsGrid}>
             {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} onEditDraft={onEditDraft}
+              publishing={status}
               onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}
           </div>
         </div>

@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { checked } from "./projectClient.js";
+import { createJobClient } from "./jobClient.js";
+import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
+
+function fields() {
+  const data = new FormData();
+  for (const [key, value] of Object.entries({ youtube: "private-identity", instagram: "creator",
+    interval: "60", title: "Private title", description: "Sample", reel_caption: "Test caption", language: "en",
+    visibility: "private", synthetic: "no", kids: "yes", review: "on", rights: "on", confirmed: "on" })) data.set(key, value);
+  return data;
+}
+
+test("IST schedule crosses midnight independently of the browser timezone", () => {
+  const start = "2026-12-24T23:45";
+  assert.equal(fromIndia(start), "2026-12-24T18:15:00.000Z");
+  assert.equal(toIndia(fromIndia(start)), start);
+  assert.deepEqual(previewSlots(start, 30, 2), ["24 Dec, 23:45", "25 Dec, 00:15"]);
+  assert.deepEqual(previewSlots("", 60), ["When ready", "+1 h", "+2 h", "+3 h", "+4 h"]);
+  assert.deepEqual(previewSlots("", 0), []);
+});
+
+test("opt-in requires accounts, rights and explicit confirmation and matches the generated contract", () => {
+  for (const key of ["rights", "confirmed", "kids", "synthetic"]) {
+    const data = fields();
+    data.delete(key);
+    assert.throws(() => batchRequest(data));
+  }
+  const data = fields();
+  const request = batchRequest(data);
+  checked("PublishingRequest", request);
+  assert.equal(request.simulation.metadata.made_for_kids, true);
+  assert.equal(request.simulation.review_first, true);
+  data.delete("review");
+  data.delete("youtube");
+  const reel = batchRequest(data);
+  assert.equal(reel.simulation.metadata.visibility, "public");
+  assert.equal(reel.simulation.review_first, false);
+  assert.equal(reel.destinations.length, 1);
+  data.delete("instagram");
+  assert.throws(() => batchRequest(data));
+});
+
+test("only the same publishing consent reuses a retry key, with no text or account in storage", async t => {
+  let stored;
+  const requests = [];
+  const client = createJobClient(() => {}, { scope: "/process", projectId: "a".repeat(32), clientId: "browser",
+    storage: { getItem: () => stored, setItem: (_, value) => { stored = value; } },
+    projectClient: { createCreation: async (_, body) => {
+      requests.push(body);
+      throw Object.assign(new Error("Busy"), { status: 429 });
+    } } });
+  t.after(() => client.dispose());
+  const data = fields();
+  const submit = () => client.submitProject(2, undefined, undefined, undefined, undefined, batchRequest(data));
+  await submit();
+  await submit();
+  assert.doesNotMatch(stored, /private-identity|Private title|Test caption/);
+  data.set("interval", "45");
+  await submit();
+  await client.submitProject(2);
+  assert.deepEqual(requests[0], requests[1]);
+  assert.notEqual(requests[1].idempotency_key, requests[2].idempotency_key);
+  assert.notEqual(requests[2].idempotency_key, requests[3].idempotency_key);
+  assert.equal(requests[3].publishing, undefined);
+});

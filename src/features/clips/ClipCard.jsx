@@ -1,10 +1,11 @@
 import { styles as s } from "../../ui/styles.js";
 import { ClipResultPlayer } from "./ClipResultPlayer.jsx";
+import { ClipDeliveries } from "./Publishing.jsx";
 import { formatTime } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
-export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
+export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publishing }) {
   const recommendation = clip.recommendation;
   const draft = clip.selection_method === "transcript_draft";
   const singlePass = ["model_transcript", "model_shortlist"].includes(clip.selection_method);
@@ -19,6 +20,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
           : <span style={{ ...s.scoreBadge, color: scoreColor, borderColor: scoreColor }}>Score {clip.viral_score}/10</span>}
       </div>
       <h2 style={s.clipTitle}>{clip.title}</h2>
+      <ClipDeliveries status={publishing} assetId={clip.asset_id} />
       <ClipResultPlayer key={job.job_id + ":" + clip.asset_id} job={job} clip={clip} onEditDraft={onEditDraft} onSaved={onSaved}
         onOpenFraming={recommendation && onOpenFraming ? timeUs => onOpenFraming(clip, job, timeUs) : undefined} />
       <div style={s.metaLabel}>{recommendation ? "SPOKEN OPENING" : "OPENING HOOK"}</div>

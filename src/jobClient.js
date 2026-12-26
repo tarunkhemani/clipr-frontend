@@ -13,11 +13,12 @@ export const initialJobState = initial;
 
 // One submission/poll in flight. Every reset/unmount invalidates previous replies.
 export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000, timeoutMs = 30000, uploadTimeoutMs = 630000,
-  scope = null, projectId = null, restore = true, storage = browserStorage(), clientId = localClientId(storage), projectClient = null } = {}) {
+  scope = null, projectId = null, restore = true, recoverPublishing = false, storage = browserStorage(), clientId = localClientId(storage), projectClient = null } = {}) {
   let state = initial(), generation = 0, timer = null, controller = null, active = true, polling = false;
   const keyFor = path => `clipr:submission:${path}${projectId ? `:${projectId}` : ""}`;
   let storageKey = scope ? keyFor(scope) : null;
-  let pending = storageKey && restore ? readStored(storage, storageKey) : null;
+  let pending = storageKey && (restore || recoverPublishing) ? readStored(storage, storageKey) : null;
+  if (!restore && !pending?.awaitingPublishing) pending = null;
   if (!pending || (!projectId && pending.clientId !== clientId) || (pending.projectId || null) !== projectId ||
       typeof pending.key !== "string" || typeof pending.path !== "string") pending = null;
   const emit = patch => { state = { ...state, ...patch }; if (active) onChange(state); };
@@ -75,6 +76,7 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
     }
     if (!isCurrent(version)) return;
     pending = { ...pending, jobId: job.job_id };
+    delete pending.awaitingPublishing;
     persist();
     emit({ job, submitting: false, cancelling: false, retrying: false, retryUnconfirmed: false, checkingStatus: false,
       lastCheckedAt: new Date().toISOString(), error: "", pollError: "", pollIssue: null, cancelError: "",
@@ -168,12 +170,14 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
         if (isCurrent(version) && error.name !== "AbortError") emit({ submitting: false, error: error.message, canRecover: true });
       }
     },
-    async submitProject(expectedRevision, sourceJobId, replacementAssetId, fileMode, selectionMode) {
+    async submitProject(expectedRevision, sourceJobId, replacementAssetId, fileMode, selectionMode, publishing) {
       if (!projectId || !active || state.submitting || state.retrying || state.canRecover || (pending?.jobId && !state.job) || (state.job && !terminal.has(state.job.status))) return;
       invalidate();
       const version = generation;
       emit({ ...initial(), job: sourceJobId ? state.job : null, submitting: true });
-      const fingerprint = JSON.stringify([projectId, expectedRevision, ...[sourceJobId, replacementAssetId, fileMode, selectionMode].filter(Boolean)]);
+      const publishingKey = publishing && requestFingerprint("publishing", { body: publishing });
+      const fingerprint = JSON.stringify([projectId, expectedRevision,
+        ...[sourceJobId, replacementAssetId, fileMode, selectionMode, publishingKey].filter(Boolean)]);
       storageKey = keyFor(scope);
       if (!pending || pending.fingerprint !== fingerprint || pending.clientId !== clientId) {
         // A reopened draft stays editable. Reuse its pending key on an explicit retry of the same revision.
@@ -182,11 +186,13 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
           stored.fingerprint === fingerprint && !stored.jobId && typeof stored.key === "string" && stored.key.length > 0;
         pending = { path: scope, projectId, fingerprint, clientId, key: sameAttempt ? stored.key : newSubmissionId() };
       }
+      if (publishing) pending.awaitingPublishing = true;
       persist();
       try {
         const saved = await projectRequest("createCreation", [projectId, { schema_version: 1, expected_revision: expectedRevision,
           client_id: clientId, idempotency_key: pending.key, ...(sourceJobId ? { source_job_id: sourceJobId } : {}),
           ...(replacementAssetId ? { replacement_asset_id: replacementAssetId } : {}),
+          ...(publishing ? { publishing } : {}),
           ...(fileMode ? { file_mode: fileMode } : {}), ...(selectionMode ? { selection_mode: selectionMode } : {}) }], version);
         if (!isCurrent(version)) return;
         if (saved.project_id !== projectId || saved.revision !== expectedRevision + 1 || saved.idempotency_key !== pending.key || saved.client_id !== clientId) {
@@ -208,6 +214,7 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
             canRecover = recoveryError.status !== 404 || Boolean(pending?.jobId);
           }
         }
+        if (publishing && !canRecover) { delete pending.awaitingPublishing; persist(); }
         emit({ submitting: false, error: error.message, canRecover, canStartNew: error.code === "idempotency_conflict" });
       }
     },

@@ -167,6 +167,39 @@ export default {
       "title": "AnalysisProxy",
       "type": "object"
     },
+    "ApprovedMetadata": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "$ref": "#/$defs/CaptionText"
+        },
+        "visibility": {
+          "enum": [
+            "private",
+            "unlisted",
+            "public"
+          ],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "made_for_kids": {
+          "title": "Made For Kids",
+          "type": "boolean"
+        },
+        "contains_synthetic_media": {
+          "title": "Contains Synthetic Media",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text",
+        "visibility",
+        "made_for_kids",
+        "contains_synthetic_media"
+      ],
+      "title": "ApprovedMetadata",
+      "type": "object"
+    },
     "Asset": {
       "additionalProperties": false,
       "properties": {
@@ -762,6 +795,39 @@ export default {
         }
       },
       "title": "CaptionStyle",
+      "type": "object"
+    },
+    "CaptionText": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "reel_caption": {
+          "maxLength": 2200,
+          "title": "Reel Caption",
+          "type": "string"
+        },
+        "language": {
+          "pattern": "^[a-z]{2,3}(-[A-Z]{2})?$",
+          "title": "Language",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "reel_caption",
+        "language"
+      ],
+      "title": "CaptionText",
       "type": "object"
     },
     "CaptionToken": {
@@ -4934,6 +5000,18 @@ export default {
           "default": null,
           "description": "Find clips automatically in the uploaded video attached to this clip draft.",
           "title": "File Mode"
+        },
+        "publishing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublishingRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Opt in for this submission with specific destination account IDs."
         }
       },
       "required": [
@@ -5476,6 +5554,64 @@ export default {
         }
       },
       "title": "ProxySpec",
+      "type": "object"
+    },
+    "PublishingAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "enum": [
+            "youtube",
+            "instagram"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Account Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "account_id"
+      ],
+      "title": "PublishingAccount",
+      "type": "object"
+    },
+    "PublishingRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "destinations": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/PublishingAccount"
+          },
+          "maxItems": 2,
+          "title": "Destinations",
+          "type": "array"
+        },
+        "simulation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SimulationConsent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "PublishingRequest",
       "type": "object"
     },
     "Rational": {
@@ -6252,6 +6388,59 @@ export default {
         "timeline"
       ],
       "title": "SequenceItem",
+      "type": "object"
+    },
+    "SimulationConsent": {
+      "additionalProperties": false,
+      "properties": {
+        "rights_confirmed": {
+          "title": "Rights Confirmed",
+          "type": "boolean"
+        },
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "reels_public": {
+          "title": "Reels Public",
+          "type": "boolean"
+        },
+        "review_first": {
+          "title": "Review First",
+          "type": "boolean"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start At"
+        },
+        "interval_minutes": {
+          "maximum": 1440,
+          "minimum": 1,
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ApprovedMetadata"
+        }
+      },
+      "required": [
+        "rights_confirmed",
+        "confirmed",
+        "reels_public",
+        "review_first",
+        "interval_minutes",
+        "metadata"
+      ],
+      "title": "SimulationConsent",
       "type": "object"
     },
     "SpeechAnalysis": {
@@ -7057,6 +7246,11 @@ export default {
           "default": 1,
           "title": "Schema Version",
           "type": "integer"
+        },
+        "publishing_simulation": {
+          "default": false,
+          "title": "Publishing Simulation",
+          "type": "boolean"
         },
         "projects": {
           "title": "Projects",

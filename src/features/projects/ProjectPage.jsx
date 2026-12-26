@@ -3,7 +3,7 @@ import { createProjectClient } from "../../projectClient.js";
 import { navigateProject, newProjectHref, projectHref } from "../../projectRoutes.js";
 import { useProjectDraft } from "../../hooks/useProjectDraft.js";
 import { useJob } from "../../useJob.js";
-import { ClipExtractor } from "../clips/ClipExtractor.jsx";
+import { publishingApi } from "../clips/publishing.js";
 import { matchesClipSource } from "../clips/clipStyles.js";
 import { ShortsCreator } from "../shorts/ShortsCreator.jsx";
 import { ScriptToVideo } from "../script/ScriptToVideo.jsx";
@@ -13,6 +13,7 @@ import { useCapabilities } from "../../hooks/useCapabilities.js";
 import { creationAvailable } from "../../api/capabilities.js";
 import { CapabilityNotice } from "../../components/CapabilityNotice.jsx";
 
+const ClipExtractor = lazy(() => import("../clips/ClipExtractor.jsx").then(module => ({ default: module.ClipExtractor })));
 const ClipReviewPage = lazy(() => import("../clips/ClipReviewPage.jsx"));
 const FramingPage = lazy(() => import("../framing/FramingPage.jsx"));
 
@@ -22,7 +23,8 @@ const labels = { clips: "Clips", template: "Short", story: "Script video" };
 
 function ProjectEditor({ route, workspace }) {
   const projectId = route.projectId, kind = workspace.draft.kind;
-  const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId });
+  const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId,
+    recoverPublishing: route.draftView && !route.jobId });
   const capabilities = useCapabilities();
   const [history, setHistory] = useState({ loading: true, jobs: [], error: "" });
   const [retry, setRetry] = useState(0);
@@ -30,6 +32,12 @@ function ProjectEditor({ route, workspace }) {
   const submission = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    // A reload can recover an accepted batch while the address still points at its input.
+    if (route.draftView && feedback.job?.job_id && !submission.current) {
+      navigateProject(projectHref(projectId, { jobId: feedback.job.job_id }), { replace: true });
+    }
+  }, [route.draftView, feedback.job?.job_id, projectId]);
   useEffect(() => {
     let active = true, timedOut = false;
     const controller = new AbortController();
@@ -62,7 +70,7 @@ function ProjectEditor({ route, workspace }) {
   const disabled = formBusy || !creationAvailable(capabilities.data, kind, uploaded);
   const fileDisabled = formBusy || !creationAvailable(capabilities.data, kind, true);
   const restyleDisabled = formBusy || Boolean(running) || feedback.retrying || feedback.retryUnconfirmed;
-  const submit = async (sourceJobId, replacementAssetId, fileMode, styleSource) => {
+  const submit = async (sourceJobId, replacementAssetId, fileMode, styleSource, publishing) => {
     // A file choice edits the draft synchronously and can submit before React rerenders.
     const usesFile = fileMode === "automatic" || Boolean(replacementAssetId || workspace.client.getState().draft?.source_asset_id ||
       (sourceJobId && feedback.job?.source_asset_id));
@@ -77,14 +85,27 @@ function ProjectEditor({ route, workspace }) {
         feedback.setError("The saved video changed. Open results for this video to try another style.");
         return;
       }
+      if (publishing) {
+        if (saved.draft.source_asset_id !== workspace.draft.source_asset_id || saved.draft.url !== workspace.draft.url) {
+          feedback.setError("The source changed. Check your video and publishing settings again.");
+          return;
+        }
+        if (saved.draft.source_asset_id) {
+          await publishingApi("originals", { asset_id: saved.draft.source_asset_id, url: saved.draft.url.trim() || null,
+            rights_confirmed: publishing.simulation.rights_confirmed });
+          if (!mounted.current) return;
+        }
+      }
       await feedback.client.submitProject(saved.project.current_revision, sourceJobId, replacementAssetId, fileMode,
-        styleSource ? "new_style" : undefined);
+        styleSource ? "new_style" : undefined, publishing);
       if (!mounted.current) return;
       const job = feedback.client.getState().job;
       if (job && job.job_id !== sourceJobId) {
         await workspace.client.load();
         if (mounted.current) navigateProject(projectHref(projectId, { jobId: job.job_id }), { replace: true });
       }
+    } catch (issue) {
+      if (mounted.current) feedback.setError(issue.message);
     } finally { submission.current = false; if (mounted.current) setPreparing(false); }
   };
   const feature = { workspace, feedback: { ...feedback, submitting: feedback.submitting || preparing }, disabled, onSubmit: submit,
@@ -106,9 +127,12 @@ function ProjectEditor({ route, workspace }) {
       <option value="draft">Saved draft</option>{savedJobs.map(job => <option key={job.id} value={job.id}>Revision {job.revision} · {job.state}</option>)}
     </select></div>}
     {route.draftView && running && <p className="project-notice">This project is processing. <RouteLink href={projectHref(projectId, { jobId: running.id })}>View the saved job</RouteLink></p>}
-    {kind === "clips" && <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} fileDisabled={fileDisabled}
+    {kind === "clips" && <Suspense fallback={<p role="status">Opening clips…</p>}>
+      <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} fileDisabled={fileDisabled}
+      simulation={capabilities.data?.publishing_simulation === true}
       styleEnabled={styleEnabled} restyleDisabled={restyleDisabled}
-      onRestyle={job => submit(job.job_id, undefined, undefined, job.selection_source)} />}
+      onRestyle={job => submit(job.job_id, undefined, undefined, job.selection_source)} />
+    </Suspense>}
     {kind === "template" && <ShortsCreator {...feature} />}
     {kind === "story" && <ScriptToVideo {...feature} />}
   </>;
