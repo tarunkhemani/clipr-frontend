@@ -5,6 +5,9 @@ import { formatTime } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
+// Drafts saved before December 27, 2026 were transcript excerpts that no model picked, so they keep their old label.
+const draftLabels = { checked: "AI pick · checked, not ranked", unfinished: "AI pick · not reviewed" };
+
 export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publishing }) {
   const recommendation = clip.recommendation;
   const draft = clip.selection_method === "transcript_draft";
@@ -16,7 +19,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publi
       data-end-us={recommendation?.source.end_us} data-rank={recommendation?.rank}>
       <div style={s.cardTop}>
         <div style={s.clipNum}>CLIP {clip.clip_number}</div>
-        {draft ? <span className="job-muted">Transcript draft</span> : recommendation ? <span className="job-muted">Rank {recommendation.rank}</span>
+        {draft ? <span className="job-muted">{draftLabels[clip.draft_review] ?? "Transcript draft"}</span> : recommendation ? <span className="job-muted">Rank {recommendation.rank}</span>
           : <span style={{ ...s.scoreBadge, color: scoreColor, borderColor: scoreColor }}>Score {clip.viral_score}/10</span>}
       </div>
       <h2 style={s.clipTitle}>{clip.title}</h2>
