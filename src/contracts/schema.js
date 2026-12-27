@@ -200,6 +200,32 @@ export default {
       "title": "ApprovedMetadata",
       "type": "object"
     },
+    "ApprovedReelCaption": {
+      "additionalProperties": false,
+      "properties": {
+        "reel_caption": {
+          "maxLength": 2200,
+          "title": "Reel Caption",
+          "type": "string"
+        },
+        "without_caption": {
+          "title": "Without Caption",
+          "type": "boolean"
+        },
+        "visibility": {
+          "const": "public",
+          "title": "Visibility",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reel_caption",
+        "without_caption",
+        "visibility"
+      ],
+      "title": "ApprovedReelCaption",
+      "type": "object"
+    },
     "Asset": {
       "additionalProperties": false,
       "properties": {
@@ -3331,6 +3357,309 @@ export default {
       "title": "FramingWorkspace",
       "type": "object"
     },
+    "InstagramAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "const": "instagram",
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Account Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "account_id"
+      ],
+      "title": "InstagramAccount",
+      "type": "object"
+    },
+    "InstagramConsent": {
+      "additionalProperties": false,
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/InstagramAccount"
+        },
+        "rights_confirmed": {
+          "title": "Rights Confirmed",
+          "type": "boolean"
+        },
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        },
+        "interval_minutes": {
+          "maximum": 60,
+          "minimum": 60,
+          "title": "Interval Minutes",
+          "type": "integer"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ApprovedReelCaption"
+        }
+      },
+      "required": [
+        "account",
+        "rights_confirmed",
+        "confirmed",
+        "interval_minutes",
+        "metadata"
+      ],
+      "title": "InstagramConsent",
+      "type": "object"
+    },
+    "InstagramQueueReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "sequence": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "project_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Project Id",
+          "type": "string"
+        },
+        "revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Revision",
+          "type": "integer"
+        },
+        "video_id": {
+          "title": "Video Id",
+          "type": "string"
+        },
+        "consent": {
+          "$ref": "#/$defs/InstagramConsent"
+        },
+        "accepted_at": {
+          "format": "date-time",
+          "title": "Accepted At",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "waiting",
+            "waiting_storage",
+            "waiting_capacity",
+            "needs_original",
+            "promoted",
+            "cancelled",
+            "failed"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{32}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Job Id"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "sequence",
+        "project_id",
+        "revision",
+        "video_id",
+        "consent",
+        "accepted_at",
+        "state",
+        "job_id",
+        "reason"
+      ],
+      "title": "InstagramQueueReceipt",
+      "type": "object"
+    },
+    "InstagramQueueRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "expected_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Expected Revision",
+          "type": "integer"
+        },
+        "client_id": {
+          "default": "local",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "source_url": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "title": "Source Url",
+          "type": "string"
+        },
+        "consent": {
+          "$ref": "#/$defs/InstagramConsent"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "idempotency_key",
+        "source_url",
+        "consent"
+      ],
+      "title": "InstagramQueueRequest",
+      "type": "object"
+    },
+    "InstagramQueueStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "receipt": {
+          "$ref": "#/$defs/InstagramQueueReceipt"
+        },
+        "position": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Position"
+        },
+        "processing_state": {
+          "title": "Processing State",
+          "type": "string"
+        },
+        "stage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Stage"
+        },
+        "processing_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Processing Reason"
+        },
+        "subtitles": {
+          "title": "Subtitles",
+          "type": "boolean"
+        },
+        "max_clips": {
+          "title": "Max Clips",
+          "type": "integer"
+        },
+        "account_connected": {
+          "title": "Account Connected",
+          "type": "boolean"
+        },
+        "reel_state": {
+          "enum": [
+            "pending",
+            "paused",
+            "cancelled",
+            "ready",
+            "complete",
+            "needs_review"
+          ],
+          "title": "Reel State",
+          "type": "string"
+        },
+        "reel_actions": {
+          "items": {
+            "enum": [
+              "pause",
+              "resume",
+              "cancel"
+            ],
+            "type": "string"
+          },
+          "title": "Reel Actions",
+          "type": "array"
+        },
+        "holds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Holds",
+          "type": "array"
+        },
+        "reels": {
+          "items": {
+            "$ref": "#/$defs/ReelStatus"
+          },
+          "title": "Reels",
+          "type": "array"
+        }
+      },
+      "required": [
+        "receipt",
+        "position",
+        "processing_state",
+        "stage",
+        "processing_reason",
+        "subtitles",
+        "max_clips",
+        "account_connected",
+        "reel_state",
+        "reel_actions",
+        "holds",
+        "reels"
+      ],
+      "title": "InstagramQueueStatus",
+      "type": "object"
+    },
     "Interval": {
       "additionalProperties": false,
       "properties": {
@@ -5614,6 +5943,28 @@ export default {
       "title": "PublishingRequest",
       "type": "object"
     },
+    "QueueRecovery": {
+      "additionalProperties": false,
+      "properties": {
+        "client_id": {
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_id",
+        "idempotency_key"
+      ],
+      "title": "QueueRecovery",
+      "type": "object"
+    },
     "Rational": {
       "additionalProperties": false,
       "properties": {
@@ -5635,6 +5986,168 @@ export default {
         "denominator"
       ],
       "title": "Rational",
+      "type": "object"
+    },
+    "ReelCaptionChange": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Version",
+          "type": "string"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ApprovedReelCaption"
+        },
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "metadata",
+        "confirmed"
+      ],
+      "title": "ReelCaptionChange",
+      "type": "object"
+    },
+    "ReelQueueChange": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "pause",
+            "resume",
+            "cancel"
+          ],
+          "title": "Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ReelQueueChange",
+      "type": "object"
+    },
+    "ReelStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Version",
+          "type": "string"
+        },
+        "clip_number": {
+          "title": "Clip Number",
+          "type": "integer"
+        },
+        "state": {
+          "title": "State",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Reason"
+        },
+        "scheduled_at": {
+          "format": "date-time",
+          "title": "Scheduled At",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Published At"
+        },
+        "retain_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retain Until"
+        },
+        "next_attempt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Attempt"
+        },
+        "in_flight": {
+          "title": "In Flight",
+          "type": "boolean"
+        },
+        "preparing": {
+          "title": "Preparing",
+          "type": "boolean"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Link"
+        },
+        "metadata": {
+          "$ref": "#/$defs/ApprovedReelCaption"
+        },
+        "editable": {
+          "title": "Editable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "clip_number",
+        "state",
+        "reason",
+        "scheduled_at",
+        "published_at",
+        "next_attempt",
+        "in_flight",
+        "preparing",
+        "link",
+        "metadata",
+        "editable"
+      ],
+      "title": "ReelStatus",
       "type": "object"
     },
     "RenderRequest": {
@@ -7250,6 +7763,11 @@ export default {
         "publishing_simulation": {
           "default": false,
           "title": "Publishing Simulation",
+          "type": "boolean"
+        },
+        "instagram_queue": {
+          "default": false,
+          "title": "Instagram Queue",
           "type": "boolean"
         },
         "projects": {

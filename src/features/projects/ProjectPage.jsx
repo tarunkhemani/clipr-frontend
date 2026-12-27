@@ -4,16 +4,17 @@ import { navigateProject, newProjectHref, projectHref } from "../../projectRoute
 import { useProjectDraft } from "../../hooks/useProjectDraft.js";
 import { useJob } from "../../useJob.js";
 import { publishingApi } from "../clips/publishing.js";
+import { useInstagramSubmission } from "../clips/useInstagramSubmission.js";
 import { matchesClipSource } from "../clips/clipStyles.js";
 import { ShortsCreator } from "../shorts/ShortsCreator.jsx";
 import { ScriptToVideo } from "../script/ScriptToVideo.jsx";
 import { DraftStatus } from "./DraftStatus.jsx";
 import { RouteLink } from "./RouteLink.jsx";
-import { useCapabilities } from "../../hooks/useCapabilities.js";
 import { creationAvailable } from "../../api/capabilities.js";
 import { CapabilityNotice } from "../../components/CapabilityNotice.jsx";
 
 const ClipExtractor = lazy(() => import("../clips/ClipExtractor.jsx").then(module => ({ default: module.ClipExtractor })));
+const InstagramReceipt = lazy(() => import("../clips/Publishing.jsx").then(module => ({ default: module.InstagramReceipt })));
 const ClipReviewPage = lazy(() => import("../clips/ClipReviewPage.jsx"));
 const FramingPage = lazy(() => import("../framing/FramingPage.jsx"));
 
@@ -21,11 +22,12 @@ const scopes = { clips: "/process", template: "/create-short", story: "/script-t
 const workflows = { clips: "clip_extraction", template: "template_video", story: "script_video" };
 const labels = { clips: "Clips", template: "Short", story: "Script video" };
 
-function ProjectEditor({ route, workspace }) {
+function ProjectEditor({ route, workspace, capabilities }) {
   const projectId = route.projectId, kind = workspace.draft.kind;
   const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId,
     recoverPublishing: route.draftView && !route.jobId });
-  const capabilities = useCapabilities();
+  const instagramEnabled = kind === "clips" && capabilities.data?.instagram_queue === true && (route.draftView || !route.jobId);
+  const instagram = useInstagramSubmission(projectId, instagramEnabled, workspace);
   const [history, setHistory] = useState({ loading: true, jobs: [], error: "" });
   const [retry, setRetry] = useState(0);
   const [preparing, setPreparing] = useState(false);
@@ -66,7 +68,7 @@ function ProjectEditor({ route, workspace }) {
   const styleEnabled = capabilities.data ? capabilities.data.style_clips === true : null;
   const formBusy = preparing || history.loading || Boolean(history.error) || (route.draftView && Boolean(running)) ||
     feedback.submitting || feedback.canRecover || workspace.loading || !workspace.workspace || Boolean(workspace.conflict) ||
-    capabilities.loading || Boolean(capabilities.error);
+    capabilities.loading || Boolean(capabilities.error) || instagram.busy;
   const disabled = formBusy || !creationAvailable(capabilities.data, kind, uploaded);
   const fileDisabled = formBusy || !creationAvailable(capabilities.data, kind, true);
   const restyleDisabled = formBusy || Boolean(running) || feedback.retrying || feedback.retryUnconfirmed;
@@ -127,9 +129,14 @@ function ProjectEditor({ route, workspace }) {
       <option value="draft">Saved draft</option>{savedJobs.map(job => <option key={job.id} value={job.id}>Revision {job.revision} · {job.state}</option>)}
     </select></div>}
     {route.draftView && running && <p className="project-notice">This project is processing. <RouteLink href={projectHref(projectId, { jobId: running.id })}>View the saved job</RouteLink></p>}
-    {kind === "clips" && <Suspense fallback={<p role="status">Opening clips…</p>}>
+    {instagram.receipt ? <Suspense fallback={<p role="status">Opening the queue receipt…</p>}>
+      <InstagramReceipt receipt={instagram.receipt} onAnother={() => navigateProject(newProjectHref("clips"))} />
+    </Suspense>
+      : kind === "clips" && <Suspense fallback={<p role="status">Opening clips…</p>}>
       <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} fileDisabled={fileDisabled}
       simulation={capabilities.data?.publishing_simulation === true}
+      instagram={instagramEnabled ? { ...instagram, disabled: preparing || feedback.submitting || workspace.loading ||
+        !workspace.workspace || Boolean(workspace.conflict) } : null}
       styleEnabled={styleEnabled} restyleDisabled={restyleDisabled}
       onRestyle={job => submit(job.job_id, undefined, undefined, job.selection_source)} />
     </Suspense>}
@@ -138,7 +145,7 @@ function ProjectEditor({ route, workspace }) {
   </>;
 }
 
-export function ProjectPage({ route, onKindChange }) {
+export function ProjectPage({ route, onKindChange, capabilities }) {
   const workspace = useProjectDraft(route.projectId);
   useEffect(() => {
     if (workspace.draft) onKindChange?.({ id: route.projectId, kind: workspace.draft.kind });
@@ -152,5 +159,5 @@ export function ProjectPage({ route, onKindChange }) {
   if (!workspace.draft) return <section className="project-empty" aria-live="polite">
     <h1>{workspace.loading ? "Loading project…" : "Project could not be loaded"}</h1><DraftStatus workspace={workspace} /><RouteLink href="/">Back to projects</RouteLink>
   </section>;
-  return <ProjectEditor key={`${route.projectId}:${route.jobId || "latest"}:${route.draftView}`} route={route} workspace={workspace} />;
+  return <ProjectEditor key={`${route.projectId}:${route.jobId || "latest"}:${route.draftView}`} route={route} workspace={workspace} capabilities={capabilities} />;
 }

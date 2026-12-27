@@ -4,6 +4,7 @@ const kinds = new Set(["clips", "template", "story"]);
 export function parseProjectRoute(location) {
   const url = new URL(typeof location === "string" ? location : `${location.pathname}${location.search}`, "http://clipr.local");
   if (url.pathname === "/") return { page: "home" };
+  if (/^\/publishing\/?$/u.test(url.pathname)) return { page: "publishing" };
   const create = /^\/new\/([^/]+)\/?$/u.exec(url.pathname);
   if (create && kinds.has(create[1])) {
     const key = url.searchParams.get("key");

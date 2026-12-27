@@ -6,7 +6,7 @@ import { ProcessingView } from "../../components/ProcessingView.jsx";
 import { SubmissionFeedback } from "../../components/SubmissionFeedback.jsx";
 import { JobError } from "../../components/JobError.jsx";
 import { ClipCard } from "./ClipCard.jsx";
-import { PublishingOptions, PublishingSummary, usePublishingStatus } from "./Publishing.jsx";
+import { InstagramQueueOptions, PublishingOptions, PublishingSummary, usePublishingStatus } from "./Publishing.jsx";
 import { batchRequest } from "./publishing.js";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields } from "./ClipStyleFields.jsx";
@@ -40,7 +40,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -58,10 +58,13 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const { job, submitting, setError } = feedback;
   const [optIn, setOptIn] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [consent, setConsent] = useState(null);
   const publishing = simulation && optIn && !manualFile;
+  const instagramSelected = instagram && optIn && !manualFile && !upload;
+  const queueing = publishing || instagramSelected;
   const status = usePublishingStatus(simulation && ["done", "partial"].includes(job?.status) ? job.job_id : null);
-  useEffect(() => { setConfirmed(false); }, [upload, url, manualFile]);
-  const busy = uploading || submitting;
+  useEffect(() => { setConfirmed(false); }, [upload, url, manualFile, instagram?.error]);
+  const busy = uploading || submitting || instagram?.busy;
   function chooseManual(enabled) {
     setOptIn(false);
     if (upload) workspace.client.edit({ draft: { source_asset_id: upload, file_mode: enabled ? undefined : "automatic" } });
@@ -83,6 +86,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const handleSubmit = event => {
     event.preventDefault();
     if (busy || invalidPreferences) return;
+    if (instagramSelected) {
+      if (!instagram.disabled && confirmed && consent && url.trim()) instagram.submit(consent, workspace.draft);
+      return;
+    }
     if (publishing) {
       if (!confirmed || (upload ? fileDisabled : disabled)) return;
       if (!upload && !url.trim()) { setError("Attach an original or enter its saved YouTube link."); return; }
@@ -121,6 +128,15 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       {!job && (
         <form style={s.inputSection} className="creation-form" onSubmit={handleSubmit}
           onChange={event => { if (event.target.name !== "confirmed") setConfirmed(false); }}>
+          {instagram && !manualFile && !upload && <div className="pub pub-switch">
+            <div className="pub-row">
+              <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
+                onChange={event => setOptIn(event.target.checked)} /><strong>Auto-post all clips</strong></label>
+              <RouteLink className="project-back" href="/publishing">View Instagram queue</RouteLink>
+            </div>
+            {instagramSelected && <p>Public sending is off. Use a YouTube link for a video you own. If Clipr needs the original file,
+              attach it from the queue after submitting.</p>}
+          </div>}
           {simulation && !manualFile && <div className="pub pub-switch">
             <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
               onChange={event => setOptIn(event.target.checked)} />
@@ -137,10 +153,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <div style={s.inputRow} className="clip-input-row">
                 <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
                 value={url} disabled={busy} onChange={event => edit("url", event.target.value)} />
-              {!publishing && <button style={s.btnPrimary} type="submit" disabled={disabled || invalidPreferences || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
+              {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || invalidPreferences || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
           </>}
-          {(canUpload || upload || manualFile) && <div className="clip-device-source">
+          {!instagramSelected && (canUpload || upload || manualFile) && <div className="clip-device-source">
             <label className="clip-file-choice"><input type="checkbox" checked={manualFile} disabled={busy}
               onChange={event => chooseManual(event.target.checked)} />Choose a cut manually</label>
             <VideoUpload purpose="source" assetId={upload} automatic={!manualFile} onBusy={setUploading} waitForConsent={publishing}
@@ -189,6 +205,13 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           </fieldset>}
           {publishing && <PublishingOptions draft={workspace.draft} confirmed={confirmed} onConfirm={setConfirmed}
             disabled={busy || invalidPreferences || (upload ? fileDisabled : disabled)} />}
+          {instagramSelected && <InstagramQueueOptions source={url} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
+            disabled={busy || instagram.disabled} canSubmit={Boolean(consent && url.trim() && !invalidPreferences)} />}
+          {instagram?.busy && <p role="status">Checking the saved queue receipt…</p>}
+          {instagram?.error && <div className="project-notice" role="alert">{instagram.error}
+            {instagram.retry && <div className="pub-actions"><button type="button" className="project-button subtle"
+              onClick={instagram.recover}>Check saved submission</button></div>}
+          </div>}
           <SubmissionFeedback {...feedback} />
         </form>
       )}

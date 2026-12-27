@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRead } from "../../hooks/useRead.js";
+import { RouteLink } from "../projects/RouteLink.jsx";
+import { instagramApi, ownerRead, reelCaption } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -13,6 +15,83 @@ const reasons = {
   staged_media_expired: "The private copy expired.",
   unconfirmed_publication: "Waiting for confirmation. Check status before taking further action.",
 };
+
+export function ReelCaptionFields({ text, blank, onText, onBlank }) {
+  const captionId = useId();
+  return <>
+    <label htmlFor={captionId}>Reel caption</label>
+    <textarea id={captionId} name="reel_caption" rows={4} value={text} disabled={blank}
+      onChange={event => onText(event.target.value)} />
+    <label className="pub-check"><input type="checkbox" checked={blank}
+      onChange={event => onBlank(event.target.checked)} />Post without a caption</label>
+  </>;
+}
+
+export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, canSubmit, onConsent }) {
+  const accounts = useRead(signal => ownerRead(() => instagramApi("accounts", { signal }), signal));
+  const account = accounts.data?.find(item => item.platform === "instagram");
+  const [text, setText] = useState(""), [blank, setBlank] = useState(false), [rights, setRights] = useState(false);
+  const [approvedAccount, approveAccount] = useState(null);
+  useEffect(() => { onConfirm(false); setRights(false); }, [account?.account_id, source]);
+  useEffect(() => {
+    if (!confirmed || !rights || approvedAccount !== account?.account_id || accounts.loading || accounts.error) {
+      onConsent(null);
+      return;
+    }
+    try {
+      onConsent({ account: { platform: "instagram", account_id: approvedAccount }, rights_confirmed: true,
+        confirmed: true, interval_minutes: 60, metadata: reelCaption(blank ? "" : text, blank) });
+    } catch { onConsent(null); }
+  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, blank, text, onConsent]);
+  let captionError = "";
+  if (text && !blank) {
+    try { reelCaption(text, false); }
+    catch (error) { captionError = error.message; }
+  }
+  return <fieldset className="pub pub-settings" disabled={disabled}>
+    <legend>Instagram posting settings</legend>
+    <div className="pub-row">
+      <strong>{account ? account.display_name : "Instagram account"}</strong>
+      <button type="button" className="project-button subtle" disabled={accounts.loading}
+        onClick={() => { onConfirm(false); setRights(false); accounts.refresh(); }}>Refresh account</button>
+    </div>
+    {accounts.loading && <p role="status">Checking the owner session and Instagram account…</p>}
+    {accounts.error && <p role="alert">{accounts.error}</p>}
+    {accounts.data && !account && <p>Connect Instagram to queue Reels. <a className="project-back" href="/api/v1/publishing/instagram/setup">Connect Instagram</a></p>}
+    <label>Destination<select value="instagram" onChange={() => {}}>
+      <option value="instagram">Instagram Reels only</option>
+      <option value="youtube" disabled>YouTube Shorts only (awaiting approval)</option>
+      <option value="both" disabled>Both (awaiting approval)</option>
+    </select></label>
+    <p>Public Reels · one hour apart. Each eligible clip uses the exact caption below.</p>
+    <ReelCaptionFields text={text} blank={blank} onText={setText} onBlank={setBlank} />
+    {(blank || (text && !captionError)) && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
+      <strong>Caption preview</strong>
+      <p className="queue-caption">{blank ? "No caption" : text}</p>
+    </div>}
+    {captionError && <p role="alert">{captionError}</p>}
+    <label className="pub-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} />
+      I have the rights to publish clips from this original.</label>
+    <label className="pub-check"><input type="checkbox" name="confirmed" checked={confirmed}
+      disabled={!account || accounts.loading || Boolean(accounts.error || captionError) || !(blank || text.trim()) || !rights}
+      onChange={event => { approveAccount(account.account_id); onConfirm(event.target.checked); }} />
+      Approve this caption and public posting schedule.</label>
+    <button type="submit" className="project-button" disabled={!canSubmit || !confirmed || !rights || accounts.loading}>Add to queue</button>
+  </fieldset>;
+}
+
+export function InstagramReceipt({ receipt, onAnother }) {
+  return <section className="pub project-notice queue-receipt" aria-labelledby="queue-receipt">
+    <h2 id="queue-receipt" tabIndex={-1} ref={heading => heading?.focus()}>Link #{receipt.sequence} queued</h2>
+    <p>{receipt.state === "needs_original"
+      ? "Attach your original in the Instagram queue to start processing."
+      : "You can close this tab. Check the Instagram queue for processing and Reel status."}</p>
+    <div className="pub-actions">
+      <RouteLink className="project-button" href="/publishing">View Instagram queue</RouteLink>
+      <button className="project-button subtle" type="button" onClick={onAnother}>Add another link</button>
+    </div>
+  </section>;
+}
 
 function Declaration({ name, children, value }) {
   return <label>{children}<select required name={name} defaultValue={value == null ? "" : value ? "yes" : "no"}>
@@ -69,7 +148,7 @@ export function PublishingOptions({ draft, disabled, confirmed, onConfirm }) {
     </div>
     <ol className="pub-slots" aria-label="Estimated posting times">{slots.map((slot, index) =>
       <li key={index}><small>Clip {index + 1}</small>{slot}</li>)}</ol>
-    <p>Estimates in IST. Existing posts or late processing can shift these slots. Private copies last 24 hours.</p>
+    <p>Estimates in IST. Existing posts or late processing can shift these slots. Private copies expire within 48 hours of rendering.</p>
     {chosen.length > 0 && <>
       <label className="pub-check"><input type="checkbox" name="review" checked={review} onChange={e => setReview(e.target.checked)} />
         Review each post first</label>

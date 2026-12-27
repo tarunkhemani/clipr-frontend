@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
+import { reelCaption, reelPermalink } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -19,6 +20,24 @@ test("IST schedule crosses midnight independently of the browser timezone", () =
   assert.deepEqual(previewSlots(start, 30, 2), ["24 Dec, 23:45", "25 Dec, 00:15"]);
   assert.deepEqual(previewSlots("", 60), ["When ready", "+1 h", "+2 h", "+3 h", "+4 h"]);
   assert.deepEqual(previewSlots("", 0), []);
+});
+
+test("Instagram captions preserve emoji, line breaks and spacing, and require intentional blank text", () => {
+  const exact = "🌊\n\nCoast #Weekend  ";
+  assert.equal(reelCaption(exact, false).reel_caption, exact);
+  assert.equal(reelCaption("🎞️".repeat(1100), false).reel_caption.length, 3300);
+  assert.equal(reelCaption("", true).without_caption, true);
+  for (const value of [" ", "a\tb", "a<b", "#a #b #c #d #e #f", "🌊".repeat(2201)]) {
+    assert.throws(() => reelCaption(value, false));
+  }
+  assert.throws(() => reelCaption("caption", true));
+});
+
+test("posted Reel links use the Instagram origin and a Reel path", () => {
+  assert.equal(reelPermalink("https://www.instagram.com/reel/Fixture_7/?igsh=fixture"),
+    "https://www.instagram.com/reel/Fixture_7/");
+  assert.equal(reelPermalink("https://www.instagram.com.evil.invalid/reel/Fixture_7/"), null);
+  assert.equal(reelPermalink("https://www.instagram.com/accounts/login/"), null);
 });
 
 test("opt-in requires accounts, rights and explicit confirmation and matches the generated contract", () => {

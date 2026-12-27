@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState } from "react";
+import { useRead } from "../../hooks/useRead.js";
+import { VideoUpload } from "../../components/VideoUpload.jsx";
+import { newProjectHref, projectHref } from "../../projectRoutes.js";
+import { RouteLink } from "../projects/RouteLink.jsx";
+import { formatSlot } from "./publishing.js";
+import { ReelCaptionFields } from "./Publishing.jsx";
+import { instagramApi, ownerRead, reelCaption, reelPermalink } from "./instagramQueue.js";
+import "./publishing.css";
+
+const stateLabels = {
+  waiting: "Waiting to process", waiting_storage: "Waiting for storage", waiting_capacity: "Waiting for processing capacity",
+  needs_original: "Needs original", running: "Processing", stopping: "Stopping", queued: "Queued",
+  completed: "Clips ready", partial: "Some clips ready", failed: "Failed", cancelled: "Cancelled",
+  pending: "Waiting for clips", ready: "Scheduled", complete: "No pending Reels", paused: "Paused",
+  needs_review: "Needs attention", preparing: "Preparing", retrying: "Scheduled to retry", published: "Published",
+};
+const stageLabels = { import: "Preparing source", prepare_source: "Opening original", transcription: "Transcribing audio",
+  selection: "Finding clips", render: "Rendering clips" };
+const reasons = {
+  account_unavailable: "Reconnect the original Instagram account.",
+  account_changed: "Reconnect the original Instagram account.",
+  publishing_original_required: "Attach a copy of your original video.",
+  publishing_original_conflict: "Check the original attached to this link.",
+  publishing_disabled: "Pending Reels were cancelled.",
+  source_ineligible: "The original is no longer eligible.",
+  destination_not_authorized: "Reconnect the approved Instagram account.",
+  staged_media_expired: "The private copy expired.",
+  staging_hold_expired: "The private copy could not be prepared before its deadline.",
+  staging_storage_full: "Private publishing storage is full. Some clips could not be scheduled.",
+  staging_file_too_large: "This clip exceeds the private publishing storage limit.",
+  staging_window_exceeded: "The schedule exceeds the private copy’s recovery window.",
+  staging_deadline_near: "The private copy is close to expiring. Check this Reel’s schedule.",
+  already_reserved: "This clip already has an Instagram slot.",
+  draft_needs_review: "Unranked drafts are held for review.",
+  render_failed: "One or more clips could not be rendered.",
+  no_final_clips: "There were no eligible finished clips.",
+  no_candidates: "Clipr found no eligible clips.",
+};
+const stateLabel = value => stateLabels[value] || humanize(value);
+const humanize = value => value.replaceAll("_", " ").replace(/^./u, char => char.toUpperCase());
+const why = value => reasons[value] || humanize(value);
+const time = value => value ? `${formatSlot(value)} IST` : "—";
+
+function Reel({ item, mutate }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(""), [blank, setBlank] = useState(false), [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState("");
+  const [editVersion, setEditVersion] = useState(null);
+  const permalink = reelPermalink(item.link);
+  return <li className="queue-reel">
+    <div className="pub-row"><strong>Clip {item.clip_number}</strong>
+      <span>{item.in_flight ? "Publishing request in flight" : stateLabel(item.state)}</span></div>
+    <dl className="queue-times">
+      <div><dt>Planned</dt><dd>{time(item.scheduled_at)}</dd></div>
+      <div><dt>Published</dt><dd>{time(item.published_at)}</dd></div>
+      {item.retain_until && !["published", "failed", "cancelled"].includes(item.state) &&
+        <div><dt>Private copy expires</dt><dd>{time(item.retain_until)}</dd></div>}
+      {item.next_attempt && item.state === "retrying" && <div><dt>Next attempt</dt><dd>{time(item.next_attempt)}</dd></div>}
+    </dl>
+    {item.reason && <p className="pub-reason">{why(item.reason)}</p>}
+    <p className="queue-caption">{item.metadata.without_caption ? "No caption" : item.metadata.reel_caption}</p>
+    {permalink && <a className="project-back" href={permalink} target="_blank" rel="noreferrer">Open posted Reel ↗</a>}
+    {!editing && item.editable && <div className="pub-actions"><button type="button" className="project-button subtle"
+      disabled={mutate.busy} onClick={() => {
+        setText(item.metadata.reel_caption); setBlank(item.metadata.without_caption); setConfirmed(false);
+        setEditVersion(item.version); setEditing(true);
+      }}>Edit future caption</button></div>}
+    {editing && <form onSubmit={async event => {
+      event.preventDefault();
+      if (!confirmed || !item.editable || item.version !== editVersion) return;
+      let metadata;
+      try { metadata = reelCaption(blank ? "" : text, blank); }
+      catch (issue) { setError(issue.message); return; }
+      if (await mutate.send(`/reels/${item.id}`, { version: editVersion, metadata, confirmed: true })) setEditing(false);
+    }}>
+      <fieldset disabled={mutate.busy || !item.editable || item.version !== editVersion}>
+        <legend className="queue-edit-title">Edit clip {item.clip_number} caption</legend>
+        <ReelCaptionFields text={text} blank={blank} onText={value => { setText(value); setConfirmed(false); setError(""); }}
+          onBlank={value => { setBlank(value); setConfirmed(false); setError(""); }} />
+        <label className="pub-check"><input type="checkbox" checked={confirmed}
+          onChange={event => setConfirmed(event.target.checked)} />Approve this caption for the public Reel.</label>
+        <button type="submit" className="project-button" disabled={!confirmed}>Save approved caption</button>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      {(!item.editable || item.version !== editVersion) && <p role="alert">The Reel changed. Close this edit to check its latest status.</p>}
+      <div className="pub-actions"><button type="button" className="project-button subtle" onClick={() => setEditing(false)}>Close edit</button></div>
+    </form>}
+  </li>;
+}
+
+function AttachOriginal({ mutate }) {
+  const [asset, setAsset] = useState(null), [rights, setRights] = useState(false), [uploading, setUploading] = useState(false);
+  return <form className="queue-attach" onSubmit={event => {
+    event.preventDefault();
+    if (asset && rights && !uploading) mutate.send("/original", { asset_id: asset, rights_confirmed: true });
+  }}>
+    <VideoUpload purpose="source" assetId={asset} automatic waitForConsent disabled={mutate.busy}
+      onBusy={setUploading} onChange={value => { setAsset(value); setRights(false); }} />
+    <label className="pub-check"><input type="checkbox" checked={rights} disabled={!asset || uploading || mutate.busy}
+      onChange={event => setRights(event.target.checked)} />I have the rights to publish clips from this original.</label>
+    <button type="submit" className="project-button subtle" disabled={!asset || !rights || uploading || mutate.busy}>Attach original</button>
+  </form>;
+}
+
+function Entry({ entry, refresh }) {
+  const { receipt, position, processing_state, stage, processing_reason, reels, reel_state, reel_actions, holds } = entry;
+  const { sequence, project_id, job_id, video_id } = receipt;
+  const [busy, setBusy] = useState(false), [error, setError] = useState(""), [confirm, setConfirm] = useState(null);
+  const locked = useRef(false);
+  const ownerActions = {
+    async send(path, body, method = "POST") {
+      if (locked.current) return false;
+      locked.current = true;
+      setBusy(true);
+      setError("");
+      try {
+        await instagramApi(`queue/${sequence}${path}`, { method, body });
+        setConfirm(null);
+        return true;
+      } catch (issue) {
+        setError(issue.message);
+        return false;
+      } finally {
+        locked.current = false;
+        setBusy(false);
+        refresh();
+      }
+    },
+    busy,
+  };
+  const published = reels.filter(reel => reel.state === "published").length;
+  const next = reels.filter(reel => !["published", "failed", "cancelled"].includes(reel.state))
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
+  const waiting = ["waiting", "waiting_storage", "waiting_capacity", "needs_original"].includes(receipt.state);
+  return <article className="queue-entry" aria-labelledby={`queue-link-${sequence}`}>
+    <header className="queue-entry-header">
+      <h2 id={`queue-link-${sequence}`}>Link #{sequence}</h2>
+      <a className="project-back" href={`https://www.youtube.com/watch?v=${encodeURIComponent(video_id)}`}
+        rel="noreferrer" target="_blank">{video_id} ↗</a>
+      <RouteLink className="project-back" href={projectHref(project_id, job_id ? { jobId: job_id } : { draftView: true })}>
+        {job_id ? "Open clips" : "Open project"}
+      </RouteLink>
+    </header>
+    <div className="queue-tracks">
+      <section>
+        <h3>Clip processing</h3>
+        <p className="queue-status">{stateLabel(processing_state)}</p>
+        {position != null && <p>Position {position} in the processing queue</p>}
+        {stage && ["running", "stopping", "failed"].includes(processing_state) && <p>{stageLabels[stage] || humanize(stage)}</p>}
+        <p>Up to {entry.max_clips} {entry.max_clips === 1 ? "clip" : "clips"} · Subtitles {entry.subtitles ? "on" : "off"}</p>
+        {processing_reason && <p className="pub-reason">{why(processing_reason)}</p>}
+        {receipt.state === "needs_original" && entry.account_connected && <AttachOriginal mutate={ownerActions} />}
+        {waiting && <button className="project-button subtle" type="button" disabled={busy}
+          onClick={() => setConfirm("link")}>Cancel waiting link</button>}
+      </section>
+      <section>
+        <h3>Instagram Reels</h3>
+        <p className="queue-status">{stateLabel(reel_state)}</p>
+        <p>{published} published{next && ` · Next Reel at ${time(next.scheduled_at)}`}</p>
+        {!entry.account_connected && <p className="pub-reason">Reconnect the original Instagram account.
+          {" "}<a className="project-back" href="/api/v1/publishing/instagram/setup">Open Instagram setup</a></p>}
+        <details><summary>Approved link caption</summary>
+          <p className="queue-caption">{receipt.consent.metadata.without_caption ? "No caption" : receipt.consent.metadata.reel_caption}</p>
+        </details>
+        {holds.map(reason => <p className="pub-reason" key={reason}>{why(reason)}</p>)}
+        <div className="pub-actions">
+          {reel_actions.includes("pause") && <button type="button" className="project-button subtle" disabled={busy}
+            onClick={() => ownerActions.send("/reels", { action: "pause" })}>Pause Reels</button>}
+          {reel_actions.includes("resume") && <button type="button" className="project-button subtle" disabled={busy}
+            onClick={() => ownerActions.send("/reels", { action: "resume" })}>Resume Reels</button>}
+          {reel_actions.includes("cancel") && <button type="button" className="project-button subtle" disabled={busy}
+            onClick={() => setConfirm("reels")}>Cancel pending Reels</button>}
+        </div>
+      </section>
+    </div>
+    {confirm && <div className="project-notice">
+      <p>{confirm === "link" ? "Cancel this waiting link and its future Reels?"
+        : "Cancel pending Reels for this link? Clip processing can continue. Published Reels remain public. Requests in flight may still publish."}</p>
+      <div className="pub-actions">
+        <button className="project-button" type="button" disabled={busy} onClick={() => confirm === "link"
+          ? ownerActions.send("", undefined, "DELETE") : ownerActions.send("/reels", { action: "cancel" })}>Confirm cancellation</button>
+        <button className="project-button subtle" type="button" onClick={() => setConfirm(null)}>Go back</button>
+      </div>
+    </div>}
+    {busy && <p role="status">Saving queue change…</p>}
+    {error && <p role="alert">{error}</p>}
+    {reels.length > 0 && <ol className="queue-reels" aria-label="Reel slots">
+      {reels.map(item => <Reel key={item.id} item={item} mutate={ownerActions} />)}
+    </ol>}
+  </article>;
+}
+
+function QueueList({ before, showBefore }) {
+  const { data, loading, error, issue, refresh } = useRead(signal => ownerRead(() =>
+    instagramApi(before ? `overview/before/${before}` : "overview", { signal, contract: "InstagramQueueStatus[]" }), signal));
+  useEffect(() => {
+    if (error || !data) return;
+    const interval = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
+    return () => clearInterval(interval);
+  }, [data?.length, error, refresh]);
+  const renewal = issue?.status === 401 || issue?.status === 403;
+  return <>
+    <div className="pub-row queue-toolbar">
+      <p>Public sending is off. Planned and published times use India time (IST).</p>
+      <button type="button" className="project-button subtle" disabled={loading} onClick={refresh}>
+        {renewal ? "Renew owner session" : "Refresh queue"}</button>
+    </div>
+    {loading && !data && <p role="status">Opening the owner queue…</p>}
+    {error && <p role="alert">{error}</p>}
+    {!renewal && data && (data.length ? <div className="queue-entries">{data.map(entry =>
+      <Entry key={entry.receipt.sequence} entry={entry} refresh={refresh} />)}</div>
+      : <p>{before ? "No older links." : "No links queued yet."}</p>)}
+    <div className="pub-actions">
+      {before && <button type="button" className="project-button subtle" onClick={() => showBefore(null)}>Latest links</button>}
+      {!renewal && data?.length === 100 && <button type="button" className="project-button subtle"
+        onClick={() => showBefore(data.at(-1).receipt.sequence)}>Older links</button>}
+    </div>
+  </>;
+}
+
+export default function InstagramQueuePage({ capabilities }) {
+  const [before, showBefore] = useState(null);
+  return <section className="pub instagram-queue">
+    <header className="pub-row queue-heading">
+      <h1>Instagram queue</h1>
+      <RouteLink className="project-button" href={newProjectHref("clips")}>Add another link</RouteLink>
+    </header>
+    {capabilities.data?.instagram_queue ? <QueueList key={before} before={before} showBefore={showBefore} />
+      : capabilities.error ? <div role="alert"><p>{capabilities.error}</p>
+        <button className="project-button" type="button" onClick={capabilities.refresh}>Check availability</button></div>
+      : !capabilities.data ? <p role="status">Checking queue availability…</p>
+      : <p>The Instagram queue is disabled on this server.</p>}
+  </section>;
+}
