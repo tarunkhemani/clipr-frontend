@@ -191,7 +191,7 @@ function Entry({ entry, refresh }) {
   </article>;
 }
 
-function QueueList({ before, showBefore }) {
+function QueueList({ before, showBefore, publicPosting }) {
   const { data, loading, error, issue, refresh } = useRead(signal => ownerRead(() =>
     instagramApi(before ? `overview/before/${before}` : "overview", { signal, contract: "InstagramQueueStatus[]" }), signal));
   useEffect(() => {
@@ -202,7 +202,7 @@ function QueueList({ before, showBefore }) {
   const renewal = issue?.status === 401 || issue?.status === 403;
   return <>
     <div className="pub-row queue-toolbar">
-      <p>Public sending is off. Planned and published times use India time (IST).</p>
+      <p>{publicPosting ? "Public Reels post at least one hour apart." : "Public sending is off."} Times use India time (IST).</p>
       <button type="button" className="project-button subtle" disabled={loading} onClick={refresh}>
         {renewal ? "Renew owner session" : "Refresh queue"}</button>
     </div>
@@ -226,7 +226,8 @@ export default function InstagramQueuePage({ capabilities }) {
       <h1>Instagram queue</h1>
       <RouteLink className="project-button" href={newProjectHref("clips")}>Add another link</RouteLink>
     </header>
-    {capabilities.data?.instagram_queue ? <QueueList key={before} before={before} showBefore={showBefore} />
+    {capabilities.data?.instagram_queue ? <QueueList key={before} before={before} showBefore={showBefore}
+      publicPosting={capabilities.data.instagram_public_posting} />
       : capabilities.error ? <div role="alert"><p>{capabilities.error}</p>
         <button className="project-button" type="button" onClick={capabilities.refresh}>Check availability</button></div>
       : !capabilities.data ? <p role="status">Checking queue availability…</p>

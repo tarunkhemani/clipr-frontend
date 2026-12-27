@@ -3402,6 +3402,11 @@ export default {
         },
         "metadata": {
           "$ref": "#/$defs/ApprovedReelCaption"
+        },
+        "download_confirmed": {
+          "default": false,
+          "title": "Download Confirmed",
+          "type": "boolean"
         }
       },
       "required": [
@@ -7768,6 +7773,11 @@ export default {
         "instagram_queue": {
           "default": false,
           "title": "Instagram Queue",
+          "type": "boolean"
+        },
+        "instagram_public_posting": {
+          "default": false,
+          "title": "Instagram Public Posting",
           "type": "boolean"
         },
         "projects": {

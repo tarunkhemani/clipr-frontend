@@ -31,8 +31,9 @@ export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, 
   const accounts = useRead(signal => ownerRead(() => instagramApi("accounts", { signal }), signal));
   const account = accounts.data?.find(item => item.platform === "instagram");
   const [text, setText] = useState(""), [blank, setBlank] = useState(false), [rights, setRights] = useState(false);
+  const [downloadConfirmed, confirmDownload] = useState(false);
   const [approvedAccount, approveAccount] = useState(null);
-  useEffect(() => { onConfirm(false); setRights(false); }, [account?.account_id, source]);
+  useEffect(() => { onConfirm(false); setRights(false); confirmDownload(false); }, [account?.account_id, source]);
   useEffect(() => {
     if (!confirmed || !rights || approvedAccount !== account?.account_id || accounts.loading || accounts.error) {
       onConsent(null);
@@ -40,9 +41,10 @@ export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, 
     }
     try {
       onConsent({ account: { platform: "instagram", account_id: approvedAccount }, rights_confirmed: true,
-        confirmed: true, interval_minutes: 60, metadata: reelCaption(blank ? "" : text, blank) });
+        confirmed: true, interval_minutes: 60, metadata: reelCaption(blank ? "" : text, blank),
+        ...(downloadConfirmed && { download_confirmed: true }) });
     } catch { onConsent(null); }
-  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, blank, text, onConsent]);
+  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, blank, text, downloadConfirmed, onConsent]);
   let captionError = "";
   if (text && !blank) {
     try { reelCaption(text, false); }
@@ -72,6 +74,9 @@ export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, 
     {captionError && <p role="alert">{captionError}</p>}
     <label className="pub-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} />
       I have the rights to publish clips from this original.</label>
+    <label className="pub-check"><input type="checkbox" checked={downloadConfirmed}
+      onChange={event => confirmDownload(event.target.checked)} />
+      Clipr has permission to download this video directly from YouTube.</label>
     <label className="pub-check"><input type="checkbox" name="confirmed" checked={confirmed}
       disabled={!account || accounts.loading || Boolean(accounts.error || captionError) || !(blank || text.trim()) || !rights}
       onChange={event => { approveAccount(account.account_id); onConfirm(event.target.checked); }} />

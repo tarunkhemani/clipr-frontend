@@ -40,7 +40,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -134,8 +134,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                 onChange={event => setOptIn(event.target.checked)} /><strong>Auto-post all clips</strong></label>
               <RouteLink className="project-back" href="/publishing">View Instagram queue</RouteLink>
             </div>
-            {instagramSelected && <p>Public sending is off. Use a YouTube link for a video you own. If Clipr needs the original file,
-              attach it from the queue after submitting.</p>}
+            {instagramSelected && <p>{!instagramPublicPosting && "Public sending is off. "}
+              Use a YouTube link you have permission to clip and republish. You can attach an original from the queue.</p>}
           </div>}
           {simulation && !manualFile && <div className="pub pub-switch">
             <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
