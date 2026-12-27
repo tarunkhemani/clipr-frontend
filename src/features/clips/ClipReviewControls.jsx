@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { formatTime } from "../../playbackTiming.js";
 
-export function CaptionEditControls({ track, origin, textEdits, styleEdits, onText, onStyle, onBoundary, disabled }) {
+export function CaptionEditControls({ track, origin, textEdits, styleEdits, look, lookChanged, onText, onStyle, onLook, onBoundary, disabled }) {
   const [cueId, setCueId] = useState("");
   const cue = track.groups.find(group => group.id === cueId) || track.groups[0];
   const style = { ...track.style, ...styleEdits };
@@ -22,6 +22,10 @@ export function CaptionEditControls({ track, origin, textEdits, styleEdits, onTe
         <button type="button" onClick={() => onBoundary("start", start)}>Start at caption</button>
         <button type="button" onClick={() => onBoundary("end", end)}>End after caption</button>
       </div>
+      <label>Caption look<select value={look} onChange={event => onLook(event.target.value)}>
+        <option value="big-yellow">Big Yellow</option><option value="classic">Classic box</option>
+      </select></label>
+      {lookChanged ? <p className="framing-muted">Save to switch the whole clip. You can then change its size, position and colors.</p> :
       <div className="framing-fields clip-review-style">
         <label>Caption size<input type="number" min="1" max="300" step="1" value={style.size}
           onChange={event => onStyle("size", event.target.value)} /></label>
@@ -31,7 +35,7 @@ export function CaptionEditControls({ track, origin, textEdits, styleEdits, onTe
         <label>Text color<input type="color" value={style.color} onChange={event => onStyle("color", event.target.value)} /></label>
         <label>Spoken word color<input type="color" value={style.highlight_color}
           onChange={event => onStyle("highlight_color", event.target.value)} /></label>
-      </div>
+      </div>}
     </fieldset>
   </details>;
 }

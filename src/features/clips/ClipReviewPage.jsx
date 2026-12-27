@@ -62,6 +62,7 @@ export default function ClipReviewPage({ route, onSaved }) {
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(""), [playError, setPlayError] = useState("");
   const [view, setView] = useState(outputId ? "cut" : "source"), [bounds, setBounds] = useState(null);
   const [textEdits, setTextEdits] = useState({}), [styleEdits, setStyleEdits] = useState({}), [framingDraft, setFramingDraft] = useState(null);
+  const [lookEdit, setLookEdit] = useState(null);
   const [gameplayEdit, setGameplayEdit] = useState(null), [captionEdit, setCaptionEdit] = useState(null);
   const [clipRateEdit, setClipRateEdit] = useState(null), [gameplayRateEdit, setGameplayRateEdit] = useState(null);
   const [preview, setPreview] = useState(null), [frameNotice, setFrameNotice] = useState("");
@@ -82,12 +83,14 @@ export default function ClipReviewPage({ route, onSaved }) {
   const gameplayRateChanged = gameplayRate !== savedGameplayRate;
   const includeCaptions = captionEdit ?? review?.include_captions;
   const captionsChanged = includeCaptions !== review?.include_captions;
+  const savedLook = review?.captions?.style.look ?? "classic";
+  const lookChanged = includeCaptions && lookEdit !== null && lookEdit !== savedLook;
   const canvas = review?.sequence || portraitCanvas;
   const picture = { width: canvas.width, height: sourcePanelHeight(canvas, includeGameplay) };
   const canSave = interval && (!includeCaptions || (Object.values(textEdits).every(text => text.trim()) &&
     (!Object.hasOwn(styleEdits, "size") || (Number.isInteger(size) && size >= 1 && size <= 300))));
   const unsaved = !interval || !sameBounds(interval, source) || Object.keys(textEdits).length > 0 ||
-    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || layoutChanged || captionsChanged || clipRateChanged || gameplayRateChanged;
+    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || lookChanged || layoutChanged || captionsChanged || clipRateChanged || gameplayRateChanged;
   const back = projectHref(route.projectId, { jobId: route.jobId });
 
   function loadEdit(value) {
@@ -95,7 +98,7 @@ export default function ClipReviewPage({ route, onSaved }) {
     setReview(value);
     setBounds({ start: String((saved?.start_us ?? 0) / 1_000_000),
       end: String((saved?.end_us ?? Math.min(30_000_000, value.source_asset.metadata.duration_us)) / 1_000_000) });
-    setTextEdits({}); setStyleEdits({}); setFramingDraft(null); setGameplayEdit(null); setCaptionEdit(null);
+    setTextEdits({}); setStyleEdits({}); setLookEdit(null); setFramingDraft(null); setGameplayEdit(null); setCaptionEdit(null);
     setClipRateEdit(null); setGameplayRateEdit(null);
   }
 
@@ -214,7 +217,8 @@ export default function ClipReviewPage({ route, onSaved }) {
       if (clipRateChanged) body.clip_rate = clipRate;
       if (gameplayRateChanged) body.gameplay_rate = gameplayRate;
       if (captionsChanged) body.include_captions = includeCaptions;
-      if (includeCaptions && Object.keys(styleEdits).length) body.caption_style = { ...review.captions.style, ...styleEdits, size };
+      if (lookChanged) body.caption_look = lookEdit;
+      else if (includeCaptions && Object.keys(styleEdits).length) body.caption_style = { ...review.captions.style, ...styleEdits, size };
       if (framingDraft) {
         const { mode } = framingDraft;
         const crop = mode === "manual" ? [{ time_us: 0, ...cropFromControls(manualFraming, review.source_asset.metadata,
@@ -233,6 +237,9 @@ export default function ClipReviewPage({ route, onSaved }) {
       }
       if (result.include_captions !== includeCaptions || result.sequence.reviewed_cut.captions_enabled !== includeCaptions) {
         throw new Error("The saved caption choice differs from your selection. Reload the review.");
+      }
+      if (lookChanged && (result.captions?.style.look ?? "classic") !== lookEdit) {
+        throw new Error("The saved caption look differs from your selection. Reload the review.");
       }
       if (view === "saved") loadContext(outputId ? "cut" : "source");
       setPreview(null); loadEdit(result); onSaved?.();
@@ -358,6 +365,8 @@ export default function ClipReviewPage({ route, onSaved }) {
         </fieldset>
         {includeCaptions && review.captions && <CaptionEditControls track={review.captions} origin={source.start_us} disabled={disabled}
           textEdits={textEdits} styleEdits={styleEdits} onText={(id, text) => setTextEdits(current => ({ ...current, [id]: text }))}
+          look={lookEdit ?? savedLook} lookChanged={lookChanged}
+          onLook={value => { setLookEdit(value); setStyleEdits({}); }}
           onStyle={(key, value) => setStyleEdits(current => ({ ...current, [key]: value }))} onBoundary={setBoundary} />}
         {!outputId && <ManualFramingControls framing={manualFraming} minZoom={minimumCropZoom(fill)} disabled={disabled}
           onChange={(key, value) => setFramingDraft({ ...manualFraming, [key]: value })} />}

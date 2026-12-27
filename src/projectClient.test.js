@@ -138,6 +138,12 @@ test("export specifications retain integer time, rational rates and supported en
   assert.equal(checked("StreamMetadata", { index: 0, kind: "video", pixel_format: "yuv420p" }).pixel_format, "yuv420p");
   assert.deepEqual(checked("StreamMetadata", { index: 0, kind: "video" }), { index: 0, kind: "video" });
 });
+test("clip edits accept a known caption look and leave earlier styles alone", () => {
+  const edit = { schema_version: 1, revision: 1, expected_revision: 2, output_asset_id: null, interval: { start_us: 0, end_us: 1 } };
+  assert.equal(checked("ClipReviewEdit", { ...edit, caption_look: "big-yellow" }).caption_look, "big-yellow");
+  assert.throws(() => checked("ClipReviewEdit", { ...edit, caption_look: "comic" }), /Invalid ClipReviewEdit/);
+  assert.ok(!("look" in checked("CaptionStyle", { size: 72 })));
+});
 test("caption style rejects unbounded font allocation and retains layout controls", () => {
   const style = { size: 72, margin_top: 160, position: "top", background_opacity: .5, words_per_cue: 3 };
   assert.deepEqual(checked("CaptionStyle", style), style);

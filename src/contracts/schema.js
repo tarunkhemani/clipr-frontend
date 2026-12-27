@@ -701,6 +701,15 @@ export default {
     "CaptionStyle": {
       "additionalProperties": false,
       "properties": {
+        "look": {
+          "default": "classic",
+          "enum": [
+            "classic",
+            "big-yellow"
+          ],
+          "title": "Look",
+          "type": "string"
+        },
         "font": {
           "const": "BebasNeue",
           "default": "BebasNeue",
@@ -1782,6 +1791,22 @@ export default {
             }
           ],
           "default": null
+        },
+        "caption_look": {
+          "anyOf": [
+            {
+              "enum": [
+                "classic",
+                "big-yellow"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caption Look"
         },
         "manual_framing": {
           "anyOf": [
