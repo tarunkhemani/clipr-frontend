@@ -4,7 +4,7 @@ import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { newProjectHref, projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { formatSlot } from "./publishing.js";
-import { ReelCaptionFields } from "./Publishing.jsx";
+import { NumberedCaptions, ReelCaptionFields } from "./Publishing.jsx";
 import { instagramApi, ownerRead, reelCaption, reelPermalink } from "./instagramQueue.js";
 import "./publishing.css";
 
@@ -160,8 +160,10 @@ function Entry({ entry, refresh }) {
         <p>{published} published{next && ` · Next Reel at ${time(next.scheduled_at)}`}</p>
         {!entry.account_connected && <p className="pub-reason">Reconnect the original Instagram account.
           {" "}<a className="project-back" href="/api/v1/publishing/instagram/setup">Open Instagram setup</a></p>}
-        <details><summary>Approved link caption</summary>
-          <p className="queue-caption">{receipt.consent.metadata.without_caption ? "No caption" : receipt.consent.metadata.reel_caption}</p>
+        <details><summary>{Array.isArray(receipt.consent.metadata) ? "Approved clip captions" : "Approved link caption"}</summary>
+          {Array.isArray(receipt.consent.metadata)
+            ? <NumberedCaptions captions={receipt.consent.metadata} />
+            : <p className="queue-caption">{receipt.consent.metadata.without_caption ? "No caption" : receipt.consent.metadata.reel_caption}</p>}
         </details>
         {holds.map(reason => <p className="pub-reason" key={reason}>{why(reason)}</p>)}
         <div className="pub-actions">

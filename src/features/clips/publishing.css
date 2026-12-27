@@ -62,6 +62,9 @@
 .queue-entry fieldset { padding: 0; border: 0; min-width: 0; }
 .queue-entry .queue-edit-title { font-size: 20px; }
 .queue-caption { white-space: pre-wrap; }
+.queue-numbered-caption { margin-top: 12px; padding: 10px 0 0; border-top: 1px solid var(--project-rule); }
+.queue-numbered-caption > label:first-child { color: var(--project-accent); font-weight: 650; }
+.queue-caption-preview summary { cursor: pointer; padding-block: 6px; }
 .queue-caption-preview { padding: 8px 12px; border-inline-start: 2px solid var(--project-accent); margin-block: 6px 10px; }
 .queue-reels {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr)); gap: 10px;

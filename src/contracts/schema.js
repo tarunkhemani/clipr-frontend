@@ -3401,7 +3401,20 @@ export default {
           "type": "integer"
         },
         "metadata": {
-          "$ref": "#/$defs/ApprovedReelCaption"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovedReelCaption"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ApprovedReelCaption"
+              },
+              "maxItems": 5,
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "title": "Metadata"
         },
         "download_confirmed": {
           "default": false,

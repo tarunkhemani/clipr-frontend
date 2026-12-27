@@ -205,7 +205,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           </fieldset>}
           {publishing && <PublishingOptions draft={workspace.draft} confirmed={confirmed} onConfirm={setConfirmed}
             disabled={busy || invalidPreferences || (upload ? fileDisabled : disabled)} />}
-          {instagramSelected && <InstagramQueueOptions source={url} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
+          {instagramSelected && <InstagramQueueOptions source={url} maxClips={count ?? 5} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
             disabled={busy || instagram.disabled} canSubmit={Boolean(consent && url.trim() && !invalidPreferences)} />}
           {instagram?.busy && <p role="status">Checking the saved queue receipt…</p>}
           {instagram?.error && <div className="project-notice" role="alert">{instagram.error}

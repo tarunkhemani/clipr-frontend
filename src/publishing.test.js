@@ -33,6 +33,21 @@ test("Instagram captions preserve emoji, line breaks and spacing, and require in
   assert.throws(() => reelCaption("caption", true));
 });
 
+test("Instagram queue accepts shared and numbered captions and validates every entry", () => {
+  const captions = ["First", "Second 🎞️\n #Clip", "", "Fourth", "Fifth"].map(text => reelCaption(text, !text));
+  const request = metadata => checked("InstagramQueueRequest", {
+    schema_version: 1, expected_revision: 1, idempotency_key: "link", source_url: "https://youtu.be/AbCdEfGhI_1",
+    consent: { account: { platform: "instagram", account_id: "creator" }, confirmed: true,
+      rights_confirmed: true, interval_minutes: 60, metadata },
+  });
+  for (const metadata of [captions[0], captions.slice(0, 4), captions]) {
+    assert.deepEqual(request(metadata).consent.metadata, metadata);
+  }
+  for (const metadata of [[], [...captions, captions[0]], [captions[0], {}]]) {
+    assert.throws(() => request(metadata));
+  }
+});
+
 test("posted Reel links use the Instagram origin and a Reel path", () => {
   assert.equal(reelPermalink("https://www.instagram.com/reel/Fixture_7/?igsh=fixture"),
     "https://www.instagram.com/reel/Fixture_7/");

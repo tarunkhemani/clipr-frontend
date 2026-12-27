@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { instagramApi, ownerRead, reelCaption } from "./instagramQueue.js";
@@ -16,40 +16,52 @@ const reasons = {
   unconfirmed_publication: "Waiting for confirmation. Check status before taking further action.",
 };
 
-export function ReelCaptionFields({ text, blank, onText, onBlank }) {
+export function ReelCaptionFields({ text, blank, onText, onBlank, number }) {
   const captionId = useId();
   return <>
-    <label htmlFor={captionId}>Reel caption</label>
-    <textarea id={captionId} name="reel_caption" rows={4} value={text} disabled={blank}
+    <label htmlFor={captionId}>{number ? `Clip ${number} caption` : "Reel caption"}</label>
+    <textarea id={captionId} name="reel_caption" rows={number ? 3 : 4} value={text} disabled={blank}
       onChange={event => onText(event.target.value)} />
     <label className="pub-check"><input type="checkbox" checked={blank}
-      onChange={event => onBlank(event.target.checked)} />Post without a caption</label>
+      onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : "Post without a caption"}</label>
   </>;
 }
 
-export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, canSubmit, onConsent }) {
+export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, disabled, canSubmit, onConsent }) {
   const accounts = useRead(signal => ownerRead(() => instagramApi("accounts", { signal }), signal));
   const account = accounts.data?.find(item => item.platform === "instagram");
-  const [text, setText] = useState(""), [blank, setBlank] = useState(false), [rights, setRights] = useState(false);
+  const [rights, setRights] = useState(false);
+  const [separate, setSeparate] = useState(false);
+  const [drafts, setDrafts] = useState([]);
+  const numbered = separate && maxClips > 1;
+  const captions = useMemo(() => Array.from({ length: numbered ? maxClips : 1 }, (_, index) => {
+    const { text = "", blank = false } = drafts[index] ?? {};
+    try {
+      return { text, blank, metadata: reelCaption(blank ? "" : text, blank) };
+    } catch (error) {
+      return { text, blank, error: text && error.message };
+    }
+  }), [drafts, numbered, maxClips]);
+  const complete = captions.every(item => item.metadata);
+  function updateCaption(index, patch) {
+    setDrafts(previous => {
+      const next = [...previous];
+      next[index] = { ...next[index], ...patch };
+      return next;
+    });
+  }
   const [downloadConfirmed, confirmDownload] = useState(false);
   const [approvedAccount, approveAccount] = useState(null);
   useEffect(() => { onConfirm(false); setRights(false); confirmDownload(false); }, [account?.account_id, source]);
   useEffect(() => {
-    if (!confirmed || !rights || approvedAccount !== account?.account_id || accounts.loading || accounts.error) {
+    if (!confirmed || !rights || !complete || approvedAccount !== account?.account_id || accounts.loading || accounts.error) {
       onConsent(null);
       return;
     }
-    try {
-      onConsent({ account: { platform: "instagram", account_id: approvedAccount }, rights_confirmed: true,
-        confirmed: true, interval_minutes: 60, metadata: reelCaption(blank ? "" : text, blank),
-        ...(downloadConfirmed && { download_confirmed: true }) });
-    } catch { onConsent(null); }
-  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, blank, text, downloadConfirmed, onConsent]);
-  let captionError = "";
-  if (text && !blank) {
-    try { reelCaption(text, false); }
-    catch (error) { captionError = error.message; }
-  }
+    onConsent({ account: { platform: "instagram", account_id: approvedAccount }, rights_confirmed: true,
+      confirmed: true, interval_minutes: 60, metadata: numbered ? captions.map(item => item.metadata) : captions[0].metadata,
+      ...(downloadConfirmed && { download_confirmed: true }) });
+  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, complete, captions, numbered, downloadConfirmed, onConsent]);
   return <fieldset className="pub pub-settings" disabled={disabled}>
     <legend>Instagram posting settings</legend>
     <div className="pub-row">
@@ -65,24 +77,44 @@ export function InstagramQueueOptions({ source, confirmed, onConfirm, disabled, 
       <option value="youtube" disabled>YouTube Shorts only (awaiting approval)</option>
       <option value="both" disabled>Both (awaiting approval)</option>
     </select></label>
-    <p>Public Reels · one hour apart. Each eligible clip uses the exact caption below.</p>
-    <ReelCaptionFields text={text} blank={blank} onText={setText} onBlank={setBlank} />
-    {(blank || (text && !captionError)) && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
-      <strong>Caption preview</strong>
-      <p className="queue-caption">{blank ? "No caption" : text}</p>
-    </div>}
-    {captionError && <p role="alert">{captionError}</p>}
+    <p>Public Reels · one hour apart</p>
+    {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}
+      onChange={event => setSeparate(event.target.checked)} />Use a different caption for each clip</label>}
+    {maxClips > 1 && <p>{numbered
+      ? "Each caption goes with its clip number. If a clip is skipped, its caption is skipped too."
+      : "All clips from this link will use the same caption."}</p>}
+    {captions.map(({ text, blank, error, metadata }, index) =>
+      <div key={index} className={numbered ? "queue-numbered-caption" : undefined}>
+        <ReelCaptionFields number={numbered ? index + 1 : undefined} text={text} blank={blank}
+          onText={text => updateCaption(index, { text })} onBlank={blank => updateCaption(index, { blank })} />
+        {error && <p role="alert">{error}</p>}
+        {!numbered && metadata && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
+          <strong>Caption preview</strong>
+          <p className="queue-caption">{blank ? "No caption" : text}</p>
+        </div>}
+      </div>)}
+    {numbered && complete && <details className="queue-caption-preview">
+      <summary>Preview all {maxClips} captions</summary>
+      <NumberedCaptions captions={captions.map(item => item.metadata)} />
+    </details>}
     <label className="pub-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} />
       I have the rights to publish clips from this original.</label>
     <label className="pub-check"><input type="checkbox" checked={downloadConfirmed}
       onChange={event => confirmDownload(event.target.checked)} />
       Clipr has permission to download this video directly from YouTube.</label>
     <label className="pub-check"><input type="checkbox" name="confirmed" checked={confirmed}
-      disabled={!account || accounts.loading || Boolean(accounts.error || captionError) || !(blank || text.trim()) || !rights}
+      disabled={!account || accounts.loading || Boolean(accounts.error) || !complete || !rights}
       onChange={event => { approveAccount(account.account_id); onConfirm(event.target.checked); }} />
-      Approve this caption and public posting schedule.</label>
+      {numbered ? "Approve these captions and public posting schedule." : "Approve this caption and public posting schedule."}</label>
     <button type="submit" className="project-button" disabled={!canSubmit || !confirmed || !rights || accounts.loading}>Add to queue</button>
   </fieldset>;
+}
+
+export function NumberedCaptions({ captions }) {
+  return captions.map((caption, index) => <div key={index}>
+    <strong>Clip {index + 1}</strong>
+    <p className="queue-caption">{caption.without_caption ? "No caption" : caption.reel_caption}</p>
+  </div>);
 }
 
 export function InstagramReceipt({ receipt, onAnother }) {
