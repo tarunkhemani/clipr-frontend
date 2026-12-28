@@ -23,7 +23,9 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publi
           : <span style={{ ...s.scoreBadge, color: scoreColor, borderColor: scoreColor }}>Score {clip.viral_score}/10</span>}
       </div>
       <h2 style={s.clipTitle}>{clip.title}</h2>
-      {clip.needs_media && <p className="job-muted">Depends on sound or picture. Clipr only read the words, so watch it before you post.</p>}
+      {clip.needs_media && <p className="job-muted">Depends on sound or picture. {clip.seen
+        ? `Clipr looked at a few stills but could not listen: “${clip.seen}” Watch it before you post.`
+        : "Clipr only read the words, so watch it before you post."}</p>}
       <ClipDeliveries status={publishing} assetId={clip.asset_id} />
       <ClipResultPlayer key={job.job_id + ":" + clip.asset_id} job={job} clip={clip} onEditDraft={onEditDraft} onSaved={onSaved}
         onOpenFraming={recommendation && onOpenFraming ? timeUs => onOpenFraming(clip, job, timeUs) : undefined} />
