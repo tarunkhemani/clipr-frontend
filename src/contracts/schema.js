@@ -1007,6 +1007,22 @@ export default {
     "ClipDraft": {
       "additionalProperties": false,
       "properties": {
+        "gameplay": {
+          "anyOf": [
+            {
+              "enum": [
+                "gta",
+                "subway"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gameplay"
+        },
         "include_gameplay": {
           "anyOf": [
             {
@@ -1403,6 +1419,22 @@ export default {
           "title": "Schema Version",
           "type": "integer"
         },
+        "gameplay": {
+          "anyOf": [
+            {
+              "enum": [
+                "gta",
+                "subway"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gameplay"
+        },
         "project_id": {
           "pattern": "^[0-9a-f]{32}$",
           "title": "Project Id",
@@ -1671,6 +1703,22 @@ export default {
           "default": 1,
           "title": "Schema Version",
           "type": "integer"
+        },
+        "gameplay": {
+          "anyOf": [
+            {
+              "enum": [
+                "gta",
+                "subway"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gameplay"
         },
         "revision": {
           "exclusiveMinimum": 0,
@@ -6677,7 +6725,7 @@ export default {
         "arcade_loop": {
           "anyOf": [
             {
-              "pattern": "^(tidal-run-v1|youtube-ZUtPoZeoQ1Y-v1):[a-f0-9]{64}$",
+              "pattern": "^(tidal-run-v1|youtube-ZUtPoZeoQ1Y-v1|youtube-74voi0vlxHE-v1|youtube-i0M4ARe9v0Y-v1):[a-f0-9]{64}$",
               "type": "string"
             },
             {

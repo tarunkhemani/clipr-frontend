@@ -52,7 +52,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const invalidRange = !manualFile && min != null && max != null && min > max;
   const missingCustomDetail = styleEnabled && style === "custom" && !audience?.trim();
   const unavailableStyle = styleEnabled === false && style && style !== "best";
-  const invalidPreferences = !manualFile && (invalidRange || invalidLength || missingCustomDetail || unavailableStyle);
+  const includeGameplay = workspace.draft.include_gameplay ?? true;
+  const invalidPreferences = (includeGameplay && !workspace.draft.gameplay) ||
+    (!manualFile && (invalidRange || invalidLength || missingCustomDetail || unavailableStyle));
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
 
   const { job, submitting, setError } = feedback;
@@ -169,10 +171,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                 onClick={useLink}>Use a YouTube link</button>
             </div>}
           </div>}
-          <ClipLayoutChoice legend={manualFile ? "Clip layout" : "Layout for these clips"} includeGameplay={workspace.draft.include_gameplay ?? true}
-            onChange={value => edit("include_gameplay", value)} disabled={busy}>
-            Gameplay adds GTA V footage by Dope Gameplays below your video. Both layouts keep your original audio.
-          </ClipLayoutChoice>
+          <ClipLayoutChoice legend={manualFile ? "Clip layout" : "Layout for these clips"} includeGameplay={includeGameplay}
+            gameplay={workspace.draft.gameplay} onGameChange={value => edit("gameplay", value)}
+            onChange={value => edit("include_gameplay", value)} disabled={busy} />
           <ClipCaptionChoice legend="Captions for these clips" includeCaptions={workspace.draft.include_captions ?? !manualFile}
             onChange={value => edit("include_captions", value)} disabled={busy}>
             {manualFile ? "With captions, Clipr transcribes the uploaded audio for your cut." : "You can change captions on each finished clip."}
