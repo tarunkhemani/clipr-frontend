@@ -1074,6 +1074,20 @@ export default {
           "default": null,
           "title": "Audience"
         },
+        "about": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What the video is and who is in it, in the owner's words.",
+          "title": "About"
+        },
         "min_duration_seconds": {
           "anyOf": [
             {

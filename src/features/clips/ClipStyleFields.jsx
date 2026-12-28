@@ -16,6 +16,11 @@ export function ClipStyleFields({ draft, onEdit, disabled }) {
     <label htmlFor={`${id}-detail`}>Audience or extra detail {custom ? "(required)" : "(optional)"}</label>
     <textarea id={`${id}-detail`} rows={2} maxLength={500} style={s.textarea} value={draft.audience ?? ""}
       required={custom} onChange={event => onEdit("audience", event.target.value || undefined)} />
+    <label htmlFor={`${id}-about`}>What is this video? (optional)</label>
+    <textarea id={`${id}-about`} rows={2} maxLength={500} style={s.textarea} value={draft.about ?? ""}
+      aria-describedby={`${id}-about-help`} placeholder="Two old friends, Sam and Priya, try street food in Delhi."
+      onChange={event => onEdit("about", event.target.value || undefined)} />
+    <p id={`${id}-about-help`}>Say who is in it and any running jokes. Clipr uses this to understand the talk and spell names.</p>
   </fieldset>;
 }
 
