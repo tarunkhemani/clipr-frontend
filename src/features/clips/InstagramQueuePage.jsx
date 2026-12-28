@@ -32,7 +32,7 @@ const reasons = {
   staging_window_exceeded: "The schedule exceeds the private copy’s recovery window.",
   staging_deadline_near: "The private copy is close to expiring. Check this Reel’s schedule.",
   already_reserved: "This clip already has an Instagram slot.",
-  draft_needs_review: "Unranked drafts are held for review.",
+  draft_needs_review: "Clips that need a person to watch them first are held.",
   render_failed: "One or more clips could not be rendered.",
   no_final_clips: "There were no eligible finished clips.",
   no_candidates: "Clipr found no eligible clips.",

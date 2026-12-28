@@ -11,7 +11,7 @@ const reasons = {
   metadata_required: "Review and approve the text before this post can start.",
   account_unavailable: "Reconnect the original account to continue.",
   already_reserved: "This file was already scheduled for this account.",
-  draft_needs_review: "Unranked draft excluded from publishing.",
+  draft_needs_review: "Needs a person to watch it first, so it was not queued.",
   staged_media_expired: "The private copy expired.",
   unconfirmed_publication: "Waiting for confirmation. Check status before taking further action.",
 };
