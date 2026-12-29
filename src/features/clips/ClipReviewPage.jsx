@@ -63,6 +63,7 @@ export default function ClipReviewPage({ route, onSaved }) {
   const [view, setView] = useState(outputId ? "cut" : "source"), [bounds, setBounds] = useState(null);
   const [textEdits, setTextEdits] = useState({}), [styleEdits, setStyleEdits] = useState({}), [framingDraft, setFramingDraft] = useState(null);
   const [lookEdit, setLookEdit] = useState(null);
+  const [gameEdit, setGameEdit] = useState(null);
   const [gameplayEdit, setGameplayEdit] = useState(null), [captionEdit, setCaptionEdit] = useState(null);
   const [clipRateEdit, setClipRateEdit] = useState(null), [gameplayRateEdit, setGameplayRateEdit] = useState(null);
   const [preview, setPreview] = useState(null), [frameNotice, setFrameNotice] = useState("");
@@ -74,12 +75,15 @@ export default function ClipReviewPage({ route, onSaved }) {
   const portrait = view === "cut" || view === "saved";
   const size = Number(styleEdits.size ?? review?.captions?.style.size);
   const includeGameplay = gameplayEdit ?? review?.include_gameplay;
+  const game = gameEdit ?? review?.gameplay;
+  const gameChanged = includeGameplay && game !== review?.gameplay;
   const layoutChanged = includeGameplay !== review?.include_gameplay;
   const savedClipRate = review?.clip_rate ?? "1/1";
   const clipRate = clipRateEdit ?? savedClipRate;
   const clipRateChanged = clipRate !== savedClipRate;
   const savedGameplayRate = review?.gameplay_rate ?? "1/1";
-  const gameplayRate = includeGameplay ? gameplayRateEdit ?? savedGameplayRate : "1/1";
+  const defaultGameRate = game === "subway" ? "3/2" : "1/1";
+  const gameplayRate = includeGameplay ? gameplayRateEdit ?? (gameChanged ? defaultGameRate : savedGameplayRate) : "1/1";
   const gameplayRateChanged = gameplayRate !== savedGameplayRate;
   const includeCaptions = captionEdit ?? review?.include_captions;
   const captionsChanged = includeCaptions !== review?.include_captions;
@@ -87,10 +91,10 @@ export default function ClipReviewPage({ route, onSaved }) {
   const lookChanged = includeCaptions && lookEdit !== null && lookEdit !== savedLook;
   const canvas = review?.sequence || portraitCanvas;
   const picture = { width: canvas.width, height: sourcePanelHeight(canvas, includeGameplay) };
-  const canSave = interval && (!includeCaptions || (Object.values(textEdits).every(text => text.trim()) &&
+  const canSave = interval && (!includeGameplay || review?.include_gameplay || game) && (!includeCaptions || (Object.values(textEdits).every(text => text.trim()) &&
     (!Object.hasOwn(styleEdits, "size") || (Number.isInteger(size) && size >= 1 && size <= 300))));
   const unsaved = !interval || !sameBounds(interval, source) || Object.keys(textEdits).length > 0 ||
-    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || lookChanged || layoutChanged || captionsChanged || clipRateChanged || gameplayRateChanged;
+    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || lookChanged || gameChanged || layoutChanged || captionsChanged || clipRateChanged || gameplayRateChanged;
   const back = projectHref(route.projectId, { jobId: route.jobId });
 
   function loadEdit(value) {
@@ -99,7 +103,7 @@ export default function ClipReviewPage({ route, onSaved }) {
     setBounds({ start: String((saved?.start_us ?? 0) / 1_000_000),
       end: String((saved?.end_us ?? Math.min(30_000_000, value.source_asset.metadata.duration_us)) / 1_000_000) });
     setTextEdits({}); setStyleEdits({}); setLookEdit(null); setFramingDraft(null); setGameplayEdit(null); setCaptionEdit(null);
-    setClipRateEdit(null); setGameplayRateEdit(null);
+    setClipRateEdit(null); setGameplayRateEdit(null); setGameEdit(null);
   }
 
   useEffect(() => {
@@ -213,6 +217,7 @@ export default function ClipReviewPage({ route, onSaved }) {
     if (!canSave) return;
     operation("Saving cut…", async signal => {
       const body = { ...baseRequest(), interval, caption_text: includeCaptions ? textEdits : {} };
+      if (gameChanged) body.gameplay = game;
       if (layoutChanged) body.include_gameplay = includeGameplay;
       if (clipRateChanged) body.clip_rate = clipRate;
       if (gameplayRateChanged) body.gameplay_rate = gameplayRate;
@@ -229,7 +234,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       if (!result.sequence?.reviewed_cut || !sameBounds(result.sequence.reviewed_cut.source, interval)) {
         throw new Error("The server returned a different saved interval. Reload the review.");
       }
-      if (result.include_gameplay !== includeGameplay || Boolean(result.sequence.arcade_loop) !== includeGameplay) {
+      if ((gameChanged && result.gameplay !== game) || result.include_gameplay !== includeGameplay || Boolean(result.sequence.arcade_loop) !== includeGameplay) {
         throw new Error("The saved gameplay choice differs from your selection. Reload the review.");
       }
       if ((result.clip_rate ?? "1/1") !== clipRate || (result.gameplay_rate ?? "1/1") !== gameplayRate) {
@@ -341,7 +346,8 @@ export default function ClipReviewPage({ route, onSaved }) {
       </div>}
       {bounds && <form onSubmit={event => { event.preventDefault(); saveSequence(); }}>
         <ClipLayoutChoice legend="Layout for this clip" includeGameplay={includeGameplay} disabled={disabled}
-          onChange={setGameplayEdit} />
+          gameplay={game} savedLegacy={review.include_gameplay && !review.gameplay}
+          onGameChange={value => { setGameEdit(value); setGameplayRateEdit(null); }} onChange={setGameplayEdit} />
         <SpeedChoice label="Clip speed" value={clipRate} disabled={disabled} onChange={setClipRateEdit} />
         {includeGameplay && <SpeedChoice label="Gameplay speed" value={gameplayRate} disabled={disabled} onChange={setGameplayRateEdit} />}
         {review.analysis_id && <ClipCaptionChoice legend="Captions for this clip" includeCaptions={includeCaptions}
