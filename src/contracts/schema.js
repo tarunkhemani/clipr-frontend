@@ -5397,7 +5397,10 @@ export default {
         "selection_mode": {
           "anyOf": [
             {
-              "const": "new_style",
+              "enum": [
+                "new_style",
+                "transcribe_again"
+              ],
               "type": "string"
             },
             {
@@ -5405,7 +5408,7 @@ export default {
             }
           ],
           "default": null,
-          "description": "Run fresh clip selection with the retained source and analysis from source_job_id.",
+          "description": "Run fresh clip selection with the retained source and analysis from source_job_id, or with the retained source and a new transcript.",
           "title": "Selection Mode"
         },
         "replacement_asset_id": {

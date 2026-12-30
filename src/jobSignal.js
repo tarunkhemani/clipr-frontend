@@ -1,3 +1,5 @@
+import { limitedService } from "./jobPresentation.js";
+
 // What the browser tab and the optional notification say about a job.
 export const pageTitle = "Clipr — Video projects";
 const ended = new Set(["done", "partial", "error", "cancelled"]);
@@ -19,7 +21,7 @@ export function tabTitle(job, { pollError } = {}) {
   if (hasEnded(job)) return `${["done", "partial"].includes(job.status) ? "✓ " : ""}${outcome(job)} · Clipr`;
   if (pollError) return "Reconnecting · Clipr";
   if (job.cancel_requested_at) return "Stopping · Clipr";
-  if (job.chatgpt_wait) return "Waiting for ChatGPT · Clipr";
+  if (limitedService(job)) return `Waiting for ${limitedService(job)} · Clipr`;
   if (job.waiting_for === "storage") return "Waiting for space · Clipr";
   if (job.waiting_for || job.retry_at) return "Waiting · Clipr";
   if (job.status === "pending") return "Queued · Clipr";

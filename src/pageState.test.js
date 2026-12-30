@@ -46,6 +46,7 @@ test("the tab title says how far a job is and how it ended", () => {
     [job("pending", { waiting_for: "render" }), {}, "Waiting · Clipr"],
     [job("pending", { waiting_for: "storage" }), {}, "Waiting for space · Clipr"],
     [job("pending", { retry_at: "2026-12-30T20:00:00Z", chatgpt_wait: "reset" }), {}, "Waiting for ChatGPT · Clipr"],
+    [job("pending", { retry_at: "2026-12-30T20:00:00Z", groq_wait: "check" }), {}, "Waiting for Groq · Clipr"],
     [job("done", { clips }), {}, "✓ 2 clips ready · Clipr"],
     [job("partial", { clips: [{}], failures: [{}] }), {}, "✓ 1 clip ready, 1 failed · Clipr"],
     [job("done", { outcome: "no_candidates" }), {}, "✓ No clips found · Clipr"],

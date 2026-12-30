@@ -14,14 +14,19 @@ export const money = (microunits, currency) => currency + " " +
 
 const capacityLabels = { render: "video rendering", provider: "a provider slot", import: "media import", cache: "saved media preparation" };
 
-// ChatGPT either names the time its limit resets, or Clipr asks again now and then.
-export const retryLabel = job => job.chatgpt_wait === "reset" ? "Continues" : job.chatgpt_wait ? "Asks again" : "Retry scheduled for";
+// The service whose limit is used up. It either names the time of the reset, or Clipr asks again now and then.
+export const limitedService = job => job.chatgpt_wait ? "ChatGPT" : job.groq_wait ? "Groq" : "";
+export const retryLabel = job => {
+  const wait = job.chatgpt_wait || job.groq_wait;
+  return wait === "reset" ? "Continues" : wait ? "Asks again" : "Retry scheduled for";
+};
 
-const limitReached = stage => stage.attempts.at(-1)?.error?.code === "provider_usage_limit";
+const limits = { provider_usage_limit: "ChatGPT", transcription_limit: "Groq" };
+const limitReached = stage => limits[stage.attempts.at(-1)?.error?.code];
 
 export function processingTitle(job) {
   if (job.cancel_requested_at) return "STOPPING";
-  if (job.chatgpt_wait) return "WAITING FOR CHATGPT";
+  if (limitedService(job)) return "WAITING FOR " + limitedService(job).toUpperCase();
   if (job.retry_at) return "RETRY SCHEDULED";
   if (job.waiting_for === "storage") return "WAITING FOR SPACE";
   if (job.waiting_for) return "WAITING FOR CAPACITY";
@@ -39,7 +44,7 @@ export function stageStatus(stage, record, job) {
     }
     return { label: "Partial result", tone: "attention", marker: "!" };
   }
-  if (stage.state === "waiting_retry" && limitReached(stage)) return { label: "Waiting for ChatGPT", tone: "attention", marker: "…" };
+  if (stage.state === "waiting_retry" && limitReached(stage)) return { label: "Waiting for " + limitReached(stage), tone: "attention", marker: "…" };
   if (stage.state === "waiting_retry") return { label: "Retry scheduled", tone: "attention", marker: "↻" };
   if (stage.state === "running") {
     if (record.cancel_requested_at) return { label: "Stopping", tone: "attention", marker: "…" };

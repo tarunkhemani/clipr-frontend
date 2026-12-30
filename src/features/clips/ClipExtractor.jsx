@@ -42,7 +42,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
 }
 
 export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting,
-  onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onRestyle, restyleDisabled }) {
+  onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onTranscribeAgain, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
   const [replacement, setReplacement] = useState(null);
@@ -320,6 +320,14 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                 </button>
                 {problem && <p className="form-problem" role="status">{problem.text}{includeGameplay && !gameplay && " Open the saved input to change it."}</p>}
               </form>
+            </details>}
+          {automaticJob && onTranscribeAgain && job.source_asset_id && matchesClipSource(workspace.draft, job.selection_source) &&
+            <details className="clip-restyle" key={"again-" + job.job_id}>
+              <summary>Wrong or missing words?</summary>
+              <p className="job-muted">Clipr can listen to the whole video once more and look for new clips. This uses your Groq
+                and ChatGPT limits. The clips on this page stay as they are.</p>
+              <button type="button" className="job-button" disabled={upload ? fileDisabled : disabled}
+                onClick={() => { settle(); onTranscribeAgain(job); }}>{submitting ? "Starting…" : "Transcribe again"}</button>
             </details>}
           {simulation && <PublishingSummary status={status} />}
           <div style={s.clipsGrid}>

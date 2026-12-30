@@ -83,7 +83,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
   const disabled = formBusy || !creationAvailable(capabilities.data, kind, uploaded);
   const fileDisabled = formBusy || !creationAvailable(capabilities.data, kind, true);
   const restyleDisabled = formBusy || Boolean(running) || feedback.retrying || feedback.retryUnconfirmed;
-  const submit = async (sourceJobId, replacementAssetId, fileMode, styleSource, publishing) => {
+  const submit = async (sourceJobId, replacementAssetId, fileMode, styleSource, publishing, transcribeAgain = false) => {
     // A file choice edits the draft synchronously and can submit before React rerenders.
     const usesFile = fileMode === "automatic" || Boolean(replacementAssetId || workspace.client.getState().draft?.source_asset_id ||
       (sourceJobId && feedback.job?.source_asset_id));
@@ -110,7 +110,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
         }
       }
       await feedback.client.submitProject(saved.project.current_revision, sourceJobId, replacementAssetId, fileMode,
-        styleSource ? "new_style" : undefined, publishing);
+        styleSource ? "new_style" : transcribeAgain ? "transcribe_again" : undefined, publishing);
       if (!mounted.current) return;
       const job = feedback.client.getState().job;
       if (job && job.job_id !== sourceJobId) {
@@ -125,6 +125,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
     onOpenFraming: (clip, job, timeUs) => navigateProject(projectHref(projectId, { jobId: job.job_id,
       framingAssetId: clip.asset_id, cutId: clip.recommendation.cut_id, timeUs })),
     onReselect: running ? undefined : submit,
+    onTranscribeAgain: running ? undefined : job => submit(job.job_id, undefined, undefined, undefined, undefined, true),
     onReset: () => navigateProject(newProjectHref(kind)), onEditDraft: () => navigateProject(projectHref(projectId, { draftView: true })) };
   return <>
     <h1 className="project-heading">{labels[kind]} project</h1>
