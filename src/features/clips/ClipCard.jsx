@@ -26,6 +26,8 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publi
       {clip.needs_media && <p className="job-muted">Depends on sound or picture. {clip.seen
         ? `Clipr looked at a few stills but could not listen: “${clip.seen}” Watch it before you post.`
         : "Clipr only read the words, so watch it before you post."}</p>}
+      {clip.captions_left_out > 0 && <p className="job-muted">{clip.captions_left_out === 1 ? "One caption is" : `${clip.captions_left_out} captions are`} missing
+        from the video, because the caption fonts do not have these letters. The clip itself is complete.</p>}
       <ClipDeliveries status={publishing} assetId={clip.asset_id} />
       <ClipResultPlayer key={job.job_id + ":" + clip.asset_id} job={job} clip={clip} onEditDraft={onEditDraft} onSaved={onSaved}
         onOpenFraming={recommendation && onOpenFraming ? timeUs => onOpenFraming(clip, job, timeUs) : undefined} />
