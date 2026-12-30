@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFramingClient, cropFromControls, cropZoom, fillAperture, minimumCropZoom, validateFraming, validateFramingExport } from "./framingClient.js";
+import { createFramingClient, cropFromControls, cropZoom, fillAperture, framingChoices, minimumCropZoom, validateFraming, validateFramingExport } from "./framingClient.js";
 
 const id = n => n.toString(16).padStart(32, "0");
 const identity = { jobId: id(1), projectId: id(2), revision: 3, assetId: id(3), cutId: id(4) };
@@ -174,4 +174,18 @@ test("a confirmed cancelled export can start a fresh submission for the same sav
   } };
   const result = await createFramingClient({ api, storage: storage() }).export(workspace);
   assert.equal(result.state, "completed"); assert.equal(writes, 1);
+});
+
+test("people can be chosen only where Clipr saved them", () => {
+  const workspace = fixture(), item = workspace.sequence.items[0], choose = mode => framingChoices(workspace, item, mode);
+  assert.deepEqual([choose("automatic").both, choose("automatic").subject], [false, true]);
+  workspace.subjects.push({ ...workspace.subjects[0], subject_id: "0:2" });
+  assert.equal(choose("automatic").both, true);
+  assert.match(choose("automatic").note, /numbered face/);
+  workspace.subjects = [];
+  assert.deepEqual([choose("automatic").both, choose("automatic").subject], [false, false]);
+  assert.match(choose("automatic").note, /manual crop/);
+  assert.equal(choose("both").both, true); // A saved choice stays selectable.
+  workspace.automatic_sequence.items[0].panels = [{}, {}];
+  assert.equal(choose("automatic").both, true);
 });
