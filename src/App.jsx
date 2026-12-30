@@ -8,6 +8,7 @@ import { RecentProjects } from "./features/projects/RecentProjects.jsx";
 import { NewProject } from "./features/projects/NewProject.jsx";
 import { ProjectPage } from "./features/projects/ProjectPage.jsx";
 import { RouteLink } from "./features/projects/RouteLink.jsx";
+import { PageError } from "./components/PageError.jsx";
 import { useCapabilities } from "./hooks/useCapabilities.js";
 
 const InstagramQueuePage = lazy(() => import("./features/clips/InstagramQueuePage.jsx"));
@@ -44,6 +45,7 @@ export default function App() {
         </nav>
       </header>
       <main id="main-content" ref={main} tabIndex={-1} style={s.main} className="app-main">
+        <PageError resetKey={routeKey}>
         {route.page === "home" && <RecentProjects />}
         {route.page === "new" && <NewProject key={`${route.kind}:${route.key}`} route={route} />}
         {route.page === "project" && <ProjectPage key={route.projectId} route={route} onKindChange={setProjectKind} capabilities={capabilities} />}
@@ -51,6 +53,7 @@ export default function App() {
           <InstagramQueuePage capabilities={capabilities} />
         </Suspense>}
         {route.page === "missing" && <section className="project-empty"><h1>Page not found</h1><RouteLink href="/">Back to projects</RouteLink></section>}
+        </PageError>
       </main>
       <footer style={s.footer} className="app-footer">Drafts and results saved in this workspace</footer>
     </div>
