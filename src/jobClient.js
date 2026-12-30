@@ -3,6 +3,7 @@ import { browserStorage, localClientId, newSubmissionId, readStored, requestFing
 export { API_BASE } from "./api/config.js";
 export { requestJson } from "./api/http.js";
 import { requestJson, requestError } from "./api/http.js";
+import { retryDelay, worthRetrying } from "./connection.js";
 import { checked, createProjectClient } from "./projectClient.js";
 export const countWords = text => text.trim() ? text.trim().split(/\s+/u).length : 0;
 const terminal = new Set(["done", "partial", "error", "cancelled"]);
@@ -13,8 +14,9 @@ export const initialJobState = initial;
 
 // One submission/poll in flight. Every reset/unmount invalidates previous replies.
 export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000, timeoutMs = 30000, uploadTimeoutMs = 630000,
+  retryMs = retryDelay,
   scope = null, projectId = null, restore = true, recoverPublishing = false, storage = browserStorage(), clientId = localClientId(storage), projectClient = null } = {}) {
-  let state = initial(), generation = 0, timer = null, controller = null, active = true, polling = false;
+  let state = initial(), generation = 0, timer = null, controller = null, active = true, polling = false, failures = 0;
   const keyFor = path => `clipr:submission:${path}${projectId ? `:${projectId}` : ""}`;
   let storageKey = scope ? keyFor(scope) : null;
   let pending = storageKey && (restore || recoverPublishing) ? readStored(storage, storageKey) : null;
@@ -75,6 +77,7 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
       throw requestError("Clipr returned a different submission. Check its status before trying again.");
     }
     if (!isCurrent(version)) return;
+    failures = 0;
     pending = { ...pending, jobId: job.job_id };
     delete pending.awaitingPublishing;
     persist();
@@ -82,6 +85,12 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
       lastCheckedAt: new Date().toISOString(), error: "", pollError: "", pollIssue: null, cancelError: "",
       retryError: "", canRecover: false, canStartNew: false });
     if (!terminal.has(job.status)) timer = setTimeout(() => poll(version), intervalMs);
+  }
+  // Reading the status again is always safe. Nothing here submits, retries or cancels a job.
+  function again(error, read) {
+    failures += 1;
+    clearTimeout(timer);
+    if (worthRetrying(error)) timer = setTimeout(read, retryMs(failures));
   }
   async function recoveryRequest(version) {
     if (projectId) {
@@ -105,7 +114,10 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
       const data = await recoveryRequest(version);
       if (isCurrent(version)) accept(data, version);
     } catch (error) {
-      if (isCurrent(version) && error.name !== "AbortError") emit({ submitting: false, error: error.message, canRecover: error.status !== 404 || Boolean(pending?.jobId) });
+      if (isCurrent(version) && error.name !== "AbortError") {
+        emit({ submitting: false, error: error.message, canRecover: error.status !== 404 || Boolean(pending?.jobId) });
+        if (pending?.jobId) again(error, recoverSubmission);
+      }
     }
   }
   async function poll(version, force = false) {
@@ -118,13 +130,16 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
       if (data.job_id !== state.job.job_id) throw new Error("Clipr returned a different job. Please check status again.");
       if (projectId && (data.project_id !== projectId || data.revision !== state.job.revision || data.client_id !== state.job.client_id ||
           data.idempotency_key !== state.job.idempotency_key)) throw new Error("Clipr returned another project's revision. Check the saved job again.");
+      failures = 0;
       emit({ job: data, pollError: "", pollIssue: null, lastCheckedAt: new Date().toISOString(),
         ...(state.retryUnconfirmed ? { retryError: "", retryUnconfirmed: false } : {}),
         ...((data.cancel_requested_at || terminal.has(data.status)) ? { cancelError: "" } : {}) });
       if (!terminal.has(data.status)) timer = setTimeout(() => poll(version), intervalMs);
     } catch (error) {
-      if (isCurrent(version) && error.name !== "AbortError") emit({ pollError: error.message,
-        pollIssue: { status: error.status, code: error.code } });
+      if (isCurrent(version) && error.name !== "AbortError") {
+        emit({ pollError: error.message, pollIssue: { status: error.status, code: error.code, retrying: worthRetrying(error) } });
+        again(error, () => poll(version, true));
+      }
     } finally {
       if (isCurrent(version)) { polling = false; emit({ checkingStatus: false }); }
     }
@@ -143,7 +158,8 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
     retryPoll() { if (!polling) { clearTimeout(timer); poll(generation, true); } },
     reconnect() {
       if (!state.job && state.canRecover) recoverSubmission();
-      else if (state.pollError || state.cancelError || state.retryUnconfirmed) {
+      else if (state.pollError || state.cancelError || state.retryUnconfirmed ||
+          (state.job && !terminal.has(state.job.status) && !polling)) {
         clearTimeout(timer);
         poll(generation, true);
       }
@@ -167,7 +183,10 @@ export function createJobClient(onChange, { fetchImpl = fetch, intervalMs = 2000
         const data = await request(`/status/${encodeURIComponent(saved.id)}`, {}, version);
         if (isCurrent(version)) accept(data, version);
       } catch (error) {
-        if (isCurrent(version) && error.name !== "AbortError") emit({ submitting: false, error: error.message, canRecover: true });
+        if (isCurrent(version) && error.name !== "AbortError") {
+          emit({ submitting: false, error: error.message, canRecover: true });
+          again(error, recoverSubmission);
+        }
       }
     },
     async submitProject(expectedRevision, sourceJobId, replacementAssetId, fileMode, selectionMode, publishing) {

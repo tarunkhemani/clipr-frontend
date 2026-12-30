@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { boundedRead } from "../../readClient.js";
 
 const pageSize = 20;
@@ -91,10 +92,12 @@ function ExportEntry({ api, job, busy, cancel, retry, exportWithCaptions, submit
 }
 
 export function ClipExportPanel({ api, projectId, sequenceId, revision, disabled, unsaved, hasCaptions }) {
-  const request = useRef(null);
+  const request = useRef(null), loadFailures = useRef(0);
   const [jobs, setJobs] = useState([]), [offset, setOffset] = useState(0), [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true), [more, setMore] = useState(false);
   const [error, setError] = useState(""), [busy, setBusy] = useState("");
+  // A failed progress check is separate from a failed action, so checking can go on by itself.
+  const [checks, setChecks] = useState({ error: "", failures: 0, again: true });
   const current = jobs.filter(job => job.revision === revision);
   const latest = current[0];
   const currentActive = current.some(inProgress);
@@ -102,33 +105,52 @@ export function ClipExportPanel({ api, projectId, sequenceId, revision, disabled
 
   useEffect(() => {
     const controller = new AbortController();
+    let timer, stop;
     setLoading(true);
     setError("");
     boundedRead(signal => api.jobs(projectId, signal, { kind: "export", sequenceId, limit: pageSize, offset }),
       controller, 30000, "Loading export history timed out.").then(values => {
       if (controller.signal.aborted) return;
+      loadFailures.current = 0;
       const page = values.map(job => checkJob(job, projectId, sequenceId));
       setJobs(previous => mergeJobs(offset ? previous : [], page));
       setMore(page.length === pageSize);
       setLoading(false);
-    }).catch(error => { if (error.name !== "AbortError") { setError(error.message); setLoading(false); } });
-    return () => controller.abort();
+    }).catch(error => {
+      if (error.name === "AbortError") return;
+      setError(error.message); setLoading(false);
+      if (!worthRetrying(error)) return;
+      const again = () => setRefresh(value => value + 1);
+      loadFailures.current += 1;
+      timer = setTimeout(again, retryDelay(loadFailures.current));
+      stop = onReturn(again);
+    });
+    return () => { stop?.(); clearTimeout(timer); controller.abort(); };
   }, [api, projectId, sequenceId, offset, refresh]);
 
   useEffect(() => {
     const active = jobs.filter(inProgress);
     if (!active.length || busy || loading || error) return;
     const controller = new AbortController();
-    const timer = setTimeout(async () => {
+    let started = false;
+    async function check() {
+      if (started) return;
+      started = true;
+      clearTimeout(timer);
       try {
         const values = await boundedRead(signal => Promise.all(active.map(async job =>
           checkJob(await api.job(job.id, signal), projectId, sequenceId, job))), controller, 30000, "Checking export progress timed out.");
         if (controller.signal.aborted) return;
+        setChecks({ error: "", failures: 0, again: true });
         setJobs(previous => mergeJobs(previous, values));
-      } catch (error) { if (error.name !== "AbortError") setError(error.message); }
-    }, 800);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [jobs, api, projectId, sequenceId, busy, loading, error]);
+      } catch (error) {
+        if (error.name !== "AbortError") setChecks(previous => ({ error: error.message, failures: previous.failures + 1, again: worthRetrying(error) }));
+      }
+    }
+    const timer = checks.again ? setTimeout(check, checks.failures ? retryDelay(checks.failures) : 800) : undefined;
+    const stop = onReturn(check);
+    return () => { stop(); controller.abort(); clearTimeout(timer); };
+  }, [jobs, api, projectId, sequenceId, busy, loading, error, checks]);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -167,8 +189,8 @@ export function ClipExportPanel({ api, projectId, sequenceId, revision, disabled
       onClick={submit}>Export revision {revision}</button>}
     {unsaved && <p className="framing-muted">Save your changes before exporting.</p>}
     {(busy || loading) && <p role="status" className="framing-muted">{busy || "Loading export history…"}</p>}
-    {error && <div role="alert" className="framing-error"><p>{error}</p><button type="button" onClick={() => {
-      setOffset(0); setRefresh(value => value + 1);
+    {(error || checks.error) && <div role="alert" className="framing-error"><p>{error || checks.error}</p><button type="button" onClick={() => {
+      setChecks({ error: "", failures: 0, again: true }); setOffset(0); setRefresh(value => value + 1);
     }}>Check export status</button></div>}
     {history.length > 0 && <ul className="clip-export-history" aria-label="Export history">
       {history.map(job => <ExportEntry key={job.id} api={api} job={job} busy={Boolean(busy || loading)}

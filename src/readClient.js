@@ -1,3 +1,5 @@
+import { retryDelay, worthRetrying } from "./connection.js";
+
 // A read can finish its deadline even when a transport ignores AbortSignal.
 export async function boundedRead(load, controller, timeoutMs, timeoutMessage) {
   let onAbort;
@@ -18,21 +20,25 @@ export async function boundedRead(load, controller, timeoutMs, timeoutMessage) {
 export const emptyRead = () => ({ data: null, loading: false, error: "", issue: null });
 
 export function createReadClient(load, onChange, { timeoutMs = 30000,
-  timeoutMessage = "Loading timed out. Check the connection and retry." } = {}) {
-  let state = emptyRead(), active = true, generation = 0, controller = null, inFlight = false;
+  timeoutMessage = "Loading timed out. Check the connection and retry.", retryMs = retryDelay } = {}) {
+  let state = emptyRead(), active = true, generation = 0, controller = null, inFlight = false, timer = null, failures = 0;
   const emit = patch => { state = { ...state, ...patch }; if (active) onChange(state); };
-  async function refresh() {
+  // An automatic retry keeps the message on the page until there is something newer to say.
+  async function read(quiet) {
     if (!active || inFlight) return;
+    clearTimeout(timer);
     inFlight = true;
     const version = generation, current = new AbortController();
     controller = current;
-    emit({ loading: true, error: "", issue: null });
+    emit(quiet ? { loading: true } : { loading: true, error: "", issue: null });
     try {
       const data = await boundedRead(load, current, timeoutMs, timeoutMessage);
-      if (active && version === generation) emit({ data, error: "", issue: null });
+      if (active && version === generation) { failures = 0; emit({ data, error: "", issue: null }); }
     } catch (error) {
       if (active && version === generation && error.name !== "AbortError") {
         emit({ error: error.message, issue: { status: error.status, code: error.code } });
+        failures += 1;
+        if (worthRetrying(error)) timer = setTimeout(() => read(true), retryMs(failures));
       }
     } finally {
       if (active && version === generation) {
@@ -42,6 +48,7 @@ export function createReadClient(load, onChange, { timeoutMs = 30000,
       }
     }
   }
+  const refresh = () => read(false);
   return {
     refresh,
     getState: () => state,
@@ -49,10 +56,11 @@ export function createReadClient(load, onChange, { timeoutMs = 30000,
       active = true;
       refresh();
     },
-    reconnect() { if (state.error) refresh(); },
+    reconnect() { if (state.error) read(true); },
     dispose() {
       active = false;
       generation += 1;
+      clearTimeout(timer);
       controller?.abort();
       controller = null;
       inFlight = false;

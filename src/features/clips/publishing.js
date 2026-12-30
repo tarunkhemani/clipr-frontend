@@ -25,7 +25,7 @@ export async function publishingApi(path, body, signal = AbortSignal.timeout(300
       body: JSON.stringify(body) } : {}),
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error?.message || "Could not check publishing. Refresh and try again.");
+  if (!response.ok || !data) throw Object.assign(new Error(data?.error?.message || "Could not check publishing. Refresh and try again."), { status: response.status });
   return data;
 }
 

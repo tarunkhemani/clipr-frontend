@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { createFramingClient, cropFromControls, cropZoom, fillAperture, minimumCropZoom, sourcePanelHeight, validateFramingExport } from "../../framingClient.js";
 import { formatTime } from "../../playbackTiming.js";
 import { boundedRead } from "../../readClient.js";
@@ -167,15 +168,22 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
 
   useEffect(() => {
     if (!workspace || !exportJob || !["queued", "running"].includes(exportJob.state)) return;
-    const controller = new AbortController(); let timer;
+    const controller = new AbortController(); let timer, failures = 0;
     async function poll() {
+      clearTimeout(timer);
       try {
         const job = validateFramingExport(await boundedRead(signal => client.current.api.job(exportJob.id, signal), controller, 30000,
           "Checking the export timed out. Retry its saved status."), workspace);
-        if (!controller.signal.aborted) { setExportJob(job); setExportError(""); if (["queued", "running"].includes(job.state)) timer = setTimeout(poll, 1500); }
-      } catch (error) { if (error.name !== "AbortError") setExportError(error.message); }
+        if (!controller.signal.aborted) { failures = 0; setExportJob(job); setExportError(""); if (["queued", "running"].includes(job.state)) timer = setTimeout(poll, 1500); }
+      } catch (error) {
+        if (error.name === "AbortError" || controller.signal.aborted) return;
+        setExportError(error.message);
+        failures += 1;
+        if (worthRetrying(error)) timer = setTimeout(poll, retryDelay(failures));
+      }
     }
-    poll(); return () => { clearTimeout(timer); controller.abort(); };
+    const stop = onReturn(() => { if (failures) poll(); });
+    poll(); return () => { stop(); clearTimeout(timer); controller.abort(); };
   }, [exportJob?.id, exportJob?.state, workspace?.edit_revision, pollVersion]);
 
   function seek(value, selectShot = false) {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onReturn } from "../connection.js";
 import { createReadClient, emptyRead } from "../readClient.js";
 
 export function useRead(load, timeoutMessage) {
@@ -7,9 +8,8 @@ export function useRead(load, timeoutMessage) {
   if (!client.current) client.current = createReadClient(load, setState, { timeoutMessage });
   useEffect(() => {
     client.current.activate();
-    const reconnect = () => client.current.reconnect();
-    addEventListener("online", reconnect);
-    return () => { removeEventListener("online", reconnect); client.current.dispose(); };
+    const stop = onReturn(() => client.current.reconnect());
+    return () => { stop(); client.current.dispose(); };
   }, []);
   return { ...state, refresh: client.current.refresh };
 }

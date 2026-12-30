@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onReturn } from "./connection.js";
 import { createJobClient, initialJobState } from "./jobClient.js";
 import { createJobDetailsClient, emptyJobDetails } from "./jobDetailsClient.js";
 
@@ -13,9 +14,9 @@ export function useJob(scope, options = {}) {
     client.current.activate();
     detailsClient.current.activate();
     const reconnect = () => { client.current.reconnect(); detailsClient.current.reconnect(); };
-    addEventListener("online", reconnect);
+    const stop = onReturn(reconnect);
     return () => {
-      removeEventListener("online", reconnect);
+      stop();
       client.current.dispose();
       detailsClient.current.dispose();
     };
