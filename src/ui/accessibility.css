@@ -7,7 +7,8 @@
 button, select, input:not([type="checkbox"]), summary { min-height: 44px; }
 button, a, label, p, h1, h2, h3 { overflow-wrap: anywhere; }
 button { max-width: 100%; }
-button:disabled { cursor: default; }
+/* Buttons set their colours inline, so a switched-off one is greyed out here. */
+button:disabled { cursor: not-allowed !important; opacity: .5; filter: grayscale(1); }
 button:not(:disabled):hover, a:hover { opacity: 1; }
 input::placeholder, textarea::placeholder { color: #b0b0b0; opacity: 1; }
 fieldset { border: 0; min-width: 0; }
@@ -60,6 +61,10 @@ legend + * { clear: both; }
 .clip-upload-progress progress { max-width: 100%; accent-color: var(--project-accent); }
 .clip-file-recovery h2 { margin: 0 0 8px; color: var(--project-text); font: 24px/1.2 'Bebas Neue', 'Arial Narrow', sans-serif; }
 .clip-recovery-links { margin-top: 12px; }
+.form-problem { max-width: 700px; margin: 10px auto 0; color: #ffb894; text-align: left; font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-layout.needs-choice .clip-layout-options label { border-color: #ffb894; }
+.page-error h1 { margin-bottom: 8px; font: 28px/1.2 'Bebas Neue', 'Arial Narrow', sans-serif; }
+.job-notify { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; margin-top: 18px; }
 .clip-limit-error { color: #ffb894; }
 .clip-card blockquote, .clip-card li { overflow-wrap: anywhere; }
 .template-choice { position: relative; }

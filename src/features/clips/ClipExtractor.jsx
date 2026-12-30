@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { legacyUrl } from "../../api/config.js";
 import { styles as s } from "../../ui/styles.js";
 import { JobFeedback } from "../../components/JobFeedback.jsx";
@@ -15,6 +15,7 @@ import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { resultMessage } from "../../jobPresentation.js";
 import { projectHref } from "../../projectRoutes.js";
+import { draftGameplay, lastGameplay, rememberGameplay } from "./gameplayChoice.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
 const CLIP_STEPS = [
@@ -52,9 +53,31 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const invalidRange = !manualFile && min != null && max != null && min > max;
   const missingCustomDetail = styleEnabled && style === "custom" && !audience?.trim();
   const unavailableStyle = styleEnabled === false && style && style !== "best";
-  const includeGameplay = workspace.draft.include_gameplay ?? true;
-  const invalidPreferences = (includeGameplay && !workspace.draft.gameplay) ||
-    (!manualFile && (invalidRange || invalidLength || missingCustomDetail || unavailableStyle));
+  const [last] = useState(() => lastGameplay());
+  const { include_gameplay: includeGameplay, gameplay } = draftGameplay(workspace.draft, last);
+  const problem = includeGameplay && !gameplay ? { text: "Choose which gameplay to use, or pick Clip only.", find: "[name=gameplay]" }
+    : manualFile ? null
+    : missingCustomDetail ? { text: "Describe the clips you want.", find: ".clip-style-fields textarea" }
+    : unavailableStyle ? { text: "Pick a clip style this server offers.", find: ".project-notice button" }
+    : invalidRange ? { text: "Minimum length must be at or below maximum length.", find: "#clip-min-duration" }
+    : invalidLength ? { text: "Use whole seconds from 1 to 88.", find: ".clip-preferences input:invalid" } : null;
+  const invalidPreferences = Boolean(problem);
+  const form = useRef(null);
+  const [hint, setHint] = useState("");
+  // The form stays usable while an answer is missing. Pressing the button says what is missing and goes there.
+  function point({ text, find }) {
+    setHint(text);
+    const field = form.current?.querySelector(find);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }
+  // Save the starting choice with the draft before it is submitted.
+  function settle() {
+    const choice = { include_gameplay: includeGameplay, gameplay };
+    rememberGameplay(choice);
+    if (workspace.draft.include_gameplay === undefined && !workspace.draft.gameplay) workspace.client.edit({ draft: choice });
+    return { ...workspace.draft, ...choice };
+  }
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
 
   const { job, submitting, setError } = feedback;
@@ -77,7 +100,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   function fileReady(assetId) {
     workspace.client.edit({ draft: { source_asset_id: assetId, file_mode: manualFile ? undefined : "automatic" } });
     setError("");
-    if (!publishing && !manualFile && !fileDisabled && !invalidPreferences) onSubmit(undefined, undefined, "automatic");
+    if (publishing || manualFile || fileDisabled) return;
+    if (problem) { point(problem); return; }
+    settle();
+    onSubmit(undefined, undefined, "automatic");
   }
   function useLink() {
     workspace.client.edit({ draft: { source_asset_id: undefined, file_mode: undefined } });
@@ -87,9 +113,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   }
   const handleSubmit = event => {
     event.preventDefault();
-    if (busy || invalidPreferences) return;
+    if (busy) return;
+    if (problem) { point(problem); return; }
     if (instagramSelected) {
-      if (!instagram.disabled && confirmed && consent && url.trim()) instagram.submit(consent, workspace.draft);
+      if (!instagram.disabled && confirmed && consent && url.trim()) instagram.submit(consent, settle());
       return;
     }
     if (publishing) {
@@ -97,17 +124,22 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       if (!upload && !url.trim()) { setError("Attach an original or enter its saved YouTube link."); return; }
       try {
         const request = batchRequest(new FormData(event.currentTarget));
+        settle();
         onSubmit(undefined, undefined, upload ? "automatic" : undefined, undefined, request);
       } catch (issue) { setError(issue.message); }
       return;
     }
     if (upload) {
-      if (!fileDisabled) onSubmit(undefined, undefined, manualFile ? undefined : "automatic");
+      if (fileDisabled) return;
+      settle();
+      onSubmit(undefined, undefined, manualFile ? undefined : "automatic");
       return;
     }
     if (manualFile) { setError("Choose a source video to review."); return; }
-    if (!url.trim()) { setError("Choose a source video or enter a YouTube URL."); return; }
-    if (!disabled) onSubmit();
+    if (!url.trim()) { point({ text: "Paste a YouTube link here, or choose a video file below.", find: "#clip-url" }); return; }
+    if (disabled) return;
+    settle();
+    onSubmit();
   };
   const reset = onReset;
   const isProcessing = job && (job.status === "pending" || job.status === "processing");
@@ -128,8 +160,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     <div>
       <JobFeedback {...feedback} onReset={onEditDraft} />
       {!job && (
-        <form style={s.inputSection} className="creation-form" onSubmit={handleSubmit}
-          onChange={event => { if (event.target.name !== "confirmed") setConfirmed(false); }}>
+        <form style={s.inputSection} className="creation-form" ref={form} onSubmit={handleSubmit}
+          onChange={event => { setHint(""); if (event.target.name !== "confirmed") setConfirmed(false); }}>
           {instagram && !manualFile && !upload && <div className="pub pub-switch">
             <div className="pub-row">
               <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
@@ -155,25 +187,28 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <div style={s.inputRow} className="clip-input-row">
                 <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
                 value={url} disabled={busy} onChange={event => edit("url", event.target.value)} />
-              {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || invalidPreferences || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
+              {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
+            {hint && !queueing && <p className="form-problem" role="alert">{hint}</p>}
           </>}
           {!instagramSelected && (canUpload || upload || manualFile) && <div className="clip-device-source">
             <label className="clip-file-choice"><input type="checkbox" checked={manualFile} disabled={busy}
               onChange={event => chooseManual(event.target.checked)} />Choose a cut manually</label>
             <VideoUpload purpose="source" assetId={upload} automatic={!manualFile} onBusy={setUploading} waitForConsent={publishing}
-              disabled={!canUpload || fileDisabled || invalidPreferences || submitting} onChange={fileReady} />
+              disabled={!canUpload || fileDisabled || submitting} onChange={fileReady} />
             {upload && <div className="clip-source-actions">
-              {!publishing && <button style={s.btnPrimary} type="submit" disabled={fileDisabled || busy || invalidPreferences}>
+              {!publishing && <button style={s.btnPrimary} type="submit" disabled={fileDisabled || busy}>
                 {submitting ? "Starting…" : manualFile ? "Review video" : "Find clips from this file"}
               </button>}
               <button type="button" className="project-button subtle" disabled={busy}
                 onClick={useLink}>Use a YouTube link</button>
             </div>}
+            {hint && !queueing && (upload || manualFile) && <p className="form-problem" role="alert">{hint}</p>}
           </div>}
           <ClipLayoutChoice legend={manualFile ? "Clip layout" : "Layout for these clips"} includeGameplay={includeGameplay}
-            gameplay={workspace.draft.gameplay} onGameChange={value => edit("gameplay", value)}
-            onChange={value => edit("include_gameplay", value)} disabled={busy} />
+            gameplay={gameplay} invalid={includeGameplay && !gameplay && Boolean(hint || queueing)}
+            onGameChange={value => workspace.client.edit({ draft: { include_gameplay: true, gameplay: value } })}
+            onChange={value => workspace.client.edit({ draft: { include_gameplay: value, ...(value ? { gameplay: gameplay ?? last.gameplay } : {}) } })} disabled={busy} />
           <ClipCaptionChoice legend="Captions for these clips" includeCaptions={workspace.draft.include_captions ?? !manualFile}
             onChange={value => edit("include_captions", value)} disabled={busy}>
             {manualFile ? "With captions, Clipr transcribes the uploaded audio for your cut." : "You can change captions on each finished clip."}
@@ -204,6 +239,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                   : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 1 to 88 seconds."}
               </p>
           </fieldset>}
+          {queueing && problem && <p className="form-problem" role="status">{problem.text}</p>}
           {publishing && <PublishingOptions draft={workspace.draft} confirmed={confirmed} onConfirm={setConfirmed}
             disabled={busy || invalidPreferences || (upload ? fileDisabled : disabled)} />}
           {instagramSelected && <InstagramQueueOptions source={url} maxClips={count ?? 5} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
@@ -274,12 +310,15 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
               <summary>Try another style</summary>
               <form onSubmit={event => {
                 event.preventDefault();
-                if (!restyleDisabled && !invalidPreferences) onRestyle(job);
+                if (restyleDisabled || problem) return;
+                settle();
+                onRestyle(job);
               }}>
                 <ClipStyleFields draft={workspace.draft} onEdit={edit} disabled={busy} />
                 <button className="job-button" disabled={restyleDisabled || invalidPreferences}>
                   {submitting ? "Starting…" : "Find clips in this style"}
                 </button>
+                {problem && <p className="form-problem" role="status">{problem.text}{includeGameplay && !gameplay && " Open the saved input to change it."}</p>}
               </form>
             </details>}
           {simulation && <PublishingSummary status={status} />}

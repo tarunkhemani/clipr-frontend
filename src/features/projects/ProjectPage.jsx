@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { createProjectClient } from "../../projectClient.js";
 import { navigateProject, newProjectHref, projectHref } from "../../projectRoutes.js";
+import { useJobSignal } from "../../hooks/useJobSignal.js";
 import { useProjectDraft } from "../../hooks/useProjectDraft.js";
 import { useJob } from "../../useJob.js";
 import { publishingApi } from "../clips/publishing.js";
@@ -26,6 +28,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
   const projectId = route.projectId, kind = workspace.draft.kind;
   const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId,
     recoverPublishing: route.draftView && !route.jobId });
+  useJobSignal(feedback.job, feedback.pollError, workspace.name);
   const instagramEnabled = kind === "clips" && capabilities.data?.instagram_queue === true && (route.draftView || !route.jobId);
   const instagram = useInstagramSubmission(projectId, instagramEnabled, workspace);
   const [history, setHistory] = useState({ loading: true, jobs: [], error: "" });
@@ -33,6 +36,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
   const [preparing, setPreparing] = useState(false);
   const submission = useRef(false);
   const mounted = useRef(true);
+  const historyFailures = useRef(0);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => {
     // A reload can recover an accepted batch while the address still points at its input.
@@ -41,7 +45,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
     }
   }, [route.draftView, feedback.job?.job_id, projectId]);
   useEffect(() => {
-    let active = true, timedOut = false;
+    let active = true, timedOut = false, timer, stop;
     const controller = new AbortController();
     const deadline = setTimeout(() => { timedOut = true; controller.abort(); }, 30000);
     setHistory(value => ({ ...value, loading: true, error: "" }));
@@ -51,15 +55,22 @@ function ProjectEditor({ route, workspace, capabilities }) {
       if (jobs.some(job => job.project_id !== projectId) || (selected && (selected.project_id !== projectId || selected.kind !== workflows[kind]))) {
         throw new Error("This saved job belongs to another project.");
       }
+      historyFailures.current = 0;
       const choices = jobs.filter(job => job.kind === workflows[kind]);
       if (selected && !choices.some(job => job.id === selected.id)) choices.unshift(selected);
       setHistory({ loading: false, jobs: choices, error: "" });
       if (!route.draftView && (selected || choices[0])) await feedback.client.observe(selected || choices[0]);
     }).catch(error => {
-      if (active && (error.name !== "AbortError" || timedOut)) setHistory(value => ({ ...value, loading: false,
+      if (!active || (error.name === "AbortError" && !timedOut)) return;
+      setHistory(value => ({ ...value, loading: false,
         error: timedOut ? "Loading saved jobs timed out. Retry to reconnect." : error.message }));
+      if (!worthRetrying(error)) return;
+      const again = () => setRetry(value => value + 1);
+      historyFailures.current += 1;
+      timer = setTimeout(again, retryDelay(historyFailures.current));
+      stop = onReturn(again);
     }).finally(() => clearTimeout(deadline));
-    return () => { active = false; clearTimeout(deadline); controller.abort(); };
+    return () => { active = false; stop?.(); clearTimeout(timer); clearTimeout(deadline); controller.abort(); };
   }, [projectId, kind, route.jobId, route.draftView, retry, feedback.client]);
 
   const savedJobs = history.jobs.map(job => job.id === feedback.details.record?.id ? feedback.details.record : job);

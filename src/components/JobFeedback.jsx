@@ -15,6 +15,10 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
       </button>
       <span className="job-muted">Completed steps will be reused.</span>
     </div>}
+    {job?.retry_expired && <div className="job-actions">
+      <button className="job-button" onClick={onReset}>START A NEW JOB</button>
+      <span className="job-muted">This job’s time has run out, so it cannot be retried. Your input is saved{job.status === "partial" ? " and the finished clips stay here" : ""}.</span>
+    </div>}
     {retryError && <div role="alert" className="job-notice">
       <p>{retryError}</p>
       <button className="job-button" onClick={client.recoverSubmission} disabled={submitting}>CHECK SAVED JOB</button>
@@ -29,6 +33,7 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
     {job && pollError && <div role="alert" className="job-notice">
       <strong>{pollIssue?.status === 404 ? "Saved job not found" : pollIssue?.status === 429 ? "Status check delayed" : "Connection interrupted"}</strong>
       <p>{pollError}</p><p>Showing the last confirmed progress{lastCheckedAt ? " from " + displayTime(lastCheckedAt) : ""}. Your saved input and results are kept.</p>
+      {pollIssue?.retrying && <p>Clipr keeps trying by itself.</p>}
       <div className="job-actions">
         <button className="job-button" disabled={checkingStatus || submitting} onClick={() => client.retryPoll()}>
           {checkingStatus ? "CHECKING STATUS…" : "CHECK STATUS AGAIN"}

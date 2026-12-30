@@ -1,5 +1,5 @@
-function ClipChoice({ legend, name, options, value, onChange, disabled, children }) {
-  return <fieldset className="clip-layout" disabled={disabled}>
+function ClipChoice({ legend, name, options, value, onChange, disabled, invalid, children }) {
+  return <fieldset className={`clip-layout${invalid ? " needs-choice" : ""}`} disabled={disabled}>
     <legend>{legend}</legend>
     <div className="clip-layout-options">
       {options.map(([enabled, label]) => <label key={label}>
@@ -10,11 +10,11 @@ function ClipChoice({ legend, name, options, value, onChange, disabled, children
   </fieldset>;
 }
 
-export function ClipLayoutChoice({ includeGameplay, gameplay, onGameChange, savedLegacy, ...props }) {
+export function ClipLayoutChoice({ includeGameplay, gameplay, onGameChange, savedLegacy, invalid, ...props }) {
   return <>
     <ClipChoice {...props} name="clip-layout" value={includeGameplay}
       options={[[false, "Clip only"], [true, "With looping gameplay"]]} />
-    {includeGameplay && <ClipChoice legend="Which gameplay?" name="gameplay" disabled={props.disabled}
+    {includeGameplay && <ClipChoice legend="Which gameplay?" name="gameplay" disabled={props.disabled} invalid={invalid}
       options={[["gta", "GTA"], ["subway", "Subway Surfers"]]} value={gameplay} onChange={onGameChange}>
       {!gameplay && (savedLegacy ? "This clip keeps its original gameplay until you choose a replacement."
         : "Choose a game for all clips from this video. Only your original audio plays.")}
