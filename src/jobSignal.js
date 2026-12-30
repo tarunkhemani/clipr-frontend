@@ -20,6 +20,7 @@ export function tabTitle(job, { pollError } = {}) {
   if (pollError) return "Reconnecting · Clipr";
   if (job.cancel_requested_at) return "Stopping · Clipr";
   if (job.chatgpt_wait) return "Waiting for ChatGPT · Clipr";
+  if (job.waiting_for === "storage") return "Waiting for space · Clipr";
   if (job.waiting_for || job.retry_at) return "Waiting · Clipr";
   if (job.status === "pending") return "Queued · Clipr";
   return `${job.stage === "render" && job.progress_detail ? job.progress_detail : `${job.progress ?? 0}%`} · Clipr`;

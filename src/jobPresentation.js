@@ -23,6 +23,7 @@ export function processingTitle(job) {
   if (job.cancel_requested_at) return "STOPPING";
   if (job.chatgpt_wait) return "WAITING FOR CHATGPT";
   if (job.retry_at) return "RETRY SCHEDULED";
+  if (job.waiting_for === "storage") return "WAITING FOR SPACE";
   if (job.waiting_for) return "WAITING FOR CAPACITY";
   return job.status === "pending" ? "QUEUED" : "WORKING ON IT";
 }

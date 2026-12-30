@@ -202,6 +202,7 @@ test("partial, waiting, stopping and incomplete price states stay explicit", () 
   assert.equal(stageStatus({ state: "completed" }, {}).label, "Complete · saved");
   assert.equal(processingTitle({ status: "pending" }), "QUEUED");
   assert.equal(processingTitle({ status: "processing", waiting_for: "render" }), "WAITING FOR CAPACITY");
+  assert.equal(processingTitle({ status: "pending", waiting_for: "storage" }), "WAITING FOR SPACE");
   assert.equal(processingTitle({ retry_at: "2026-11-22T07:01:00Z" }), "RETRY SCHEDULED");
   assert.equal(processingTitle({ retry_at: "2026-11-22T07:01:00Z", chatgpt_wait: "check" }), "WAITING FOR CHATGPT");
   assert.deepEqual([{}, { chatgpt_wait: "reset" }, { chatgpt_wait: "check" }].map(retryLabel), ["Retry scheduled for", "Continues", "Asks again"]);
