@@ -215,7 +215,10 @@ export default function ClipReviewPage({ route, onSaved }) {
 
   function saveSequence() {
     if (!canSave) return;
-    operation("Saving cut…", async signal => {
+    // Seconds that were not in the clip get their own crop, which takes about as long as they last.
+    const shown = review.sequence?.reviewed_cut?.source || review.proposed;
+    const longer = shown && (interval.start_us < shown.start_us || interval.end_us > shown.end_us);
+    operation(longer ? "Saving cut and framing the added seconds…" : "Saving cut…", async signal => {
       const body = { ...baseRequest(), interval, caption_text: includeCaptions ? textEdits : {} };
       if (gameChanged) body.gameplay = game;
       if (layoutChanged) body.include_gameplay = includeGameplay;
@@ -248,7 +251,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       }
       if (view === "saved") loadContext(outputId ? "cut" : "source");
       setPreview(null); loadEdit(result); onSaved?.();
-    });
+    }, longer ? 120000 : 30000);
   }
 
   function moveFrame(edge, direction) {
