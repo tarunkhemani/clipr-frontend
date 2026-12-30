@@ -1,6 +1,6 @@
 import { styles as s } from "../ui/styles.js";
 import { NotifyChoice } from "./NotifyChoice.jsx";
-import { displayTime, processingTitle } from "../jobPresentation.js";
+import { displayTime, processingTitle, retryLabel } from "../jobPresentation.js";
 
 export function ProcessingView({ job, showScript }) {
   const progress = Number.isFinite(job.progress) ? Math.min(100, Math.max(0, job.progress)) : 0;
@@ -20,7 +20,7 @@ export function ProcessingView({ job, showScript }) {
         <p className="job-muted">Approximate overall progress</p>
       </>}
       <NotifyChoice />
-      {job.retry_at && <p className="job-muted">Retry scheduled for <time dateTime={job.retry_at}>{displayTime(job.retry_at)}</time>.</p>}
+      {job.retry_at && <p className="job-muted">{retryLabel(job)} <time dateTime={job.retry_at}>{displayTime(job.retry_at)}</time>.</p>}
       {showScript && (
         <div style={{ ...s.scriptBox, marginTop: "32px" }}>
           <div style={s.metaLabel}>GENERATED SCRIPT</div>
