@@ -134,7 +134,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <div className="pub-row">
               <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
                 onChange={event => setOptIn(event.target.checked)} /><strong>Auto-post all clips</strong></label>
-              <RouteLink className="project-back" href="/publishing">View Instagram queue</RouteLink>
+              <RouteLink className="project-back" href="/publishing">View posting queue</RouteLink>
             </div>
             {instagramSelected && <p>{!instagramPublicPosting && "Public sending is off. "}
               Use a YouTube link you have permission to clip and republish. You can attach an original from the queue.</p>}

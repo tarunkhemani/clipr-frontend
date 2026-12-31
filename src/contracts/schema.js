@@ -3469,9 +3469,29 @@ export default {
     },
     "InstagramConsent": {
       "additionalProperties": false,
+      "description": "Owner approval for one queued link. It can post Reels, YouTube Shorts or both.",
       "properties": {
         "account": {
-          "$ref": "#/$defs/InstagramAccount"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstagramAccount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "youtube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/YouTubePost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rights_confirmed": {
           "title": "Rights Confirmed",
@@ -3510,7 +3530,6 @@ export default {
         }
       },
       "required": [
-        "account",
         "rights_confirmed",
         "confirmed",
         "interval_minutes",
@@ -6149,6 +6168,14 @@ export default {
           "title": "Version",
           "type": "string"
         },
+        "platform": {
+          "enum": [
+            "youtube",
+            "instagram"
+          ],
+          "title": "Platform",
+          "type": "string"
+        },
         "clip_number": {
           "title": "Clip Number",
           "type": "integer"
@@ -6230,7 +6257,15 @@ export default {
           "title": "Link"
         },
         "metadata": {
-          "$ref": "#/$defs/ApprovedReelCaption"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovedReelCaption"
+            },
+            {
+              "$ref": "#/$defs/ApprovedMetadata"
+            }
+          ],
+          "title": "Metadata"
         },
         "editable": {
           "title": "Editable",
@@ -6240,6 +6275,7 @@ export default {
       "required": [
         "id",
         "version",
+        "platform",
         "clip_number",
         "state",
         "reason",
@@ -8152,6 +8188,29 @@ export default {
       "title": "Word",
       "type": "object"
     },
+    "YouTubeAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "platform": {
+          "const": "youtube",
+          "title": "Platform",
+          "type": "string"
+        },
+        "account_id": {
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^\\S+$",
+          "title": "Account Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "platform",
+        "account_id"
+      ],
+      "title": "YouTubeAccount",
+      "type": "object"
+    },
     "YouTubeImport": {
       "additionalProperties": false,
       "properties": {
@@ -8172,6 +8231,40 @@ export default {
         "url"
       ],
       "title": "YouTubeImport",
+      "type": "object"
+    },
+    "YouTubePost": {
+      "additionalProperties": false,
+      "description": "Shorts take the clip's own title and use the approved Reel caption as their description.",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/YouTubeAccount"
+        },
+        "visibility": {
+          "enum": [
+            "private",
+            "unlisted",
+            "public"
+          ],
+          "title": "Visibility",
+          "type": "string"
+        },
+        "made_for_kids": {
+          "title": "Made For Kids",
+          "type": "boolean"
+        },
+        "contains_synthetic_media": {
+          "title": "Contains Synthetic Media",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "account",
+        "visibility",
+        "made_for_kids",
+        "contains_synthetic_media"
+      ],
+      "title": "YouTubePost",
       "type": "object"
     }
   },

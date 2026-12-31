@@ -46,6 +46,22 @@ export function reelCaption(text, blank) {
   return { reel_caption, without_caption: blank, visibility: "public" };
 }
 
+// YouTube counts bytes in a description.
+export const fitsDescription = text => new TextEncoder().encode(text).length <= 5000;
+
+export function queueDestinations(destination, instagram, youtube, short) {
+  const target = account => ({ platform: account.platform, account_id: account.account_id });
+  return {
+    ...(destination !== "youtube" && { account: target(instagram) }),
+    ...(destination !== "instagram" && { youtube: { account: target(youtube), visibility: short.visibility,
+      made_for_kids: short.kids === "yes", contains_synthetic_media: short.synthetic === "yes" } }),
+  };
+}
+
+export function shortLink(value) {
+  return /^https:\/\/www\.youtube\.com\/shorts\/[\w-]{1,128}$/u.test(value ?? "") ? value : null;
+}
+
 export function reelPermalink(value) {
   try {
     const link = new URL(value);

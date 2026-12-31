@@ -47,7 +47,7 @@ export default function App() {
         {route.page === "home" && <RecentProjects />}
         {route.page === "new" && <NewProject key={`${route.kind}:${route.key}`} route={route} />}
         {route.page === "project" && <ProjectPage key={route.projectId} route={route} onKindChange={setProjectKind} capabilities={capabilities} />}
-        {route.page === "publishing" && <Suspense fallback={<p role="status">Opening the Instagram queue…</p>}>
+        {route.page === "publishing" && <Suspense fallback={<p role="status">Opening the posting queue…</p>}>
           <InstagramQueuePage capabilities={capabilities} />
         </Suspense>}
         {route.page === "missing" && <section className="project-empty"><h1>Page not found</h1><RouteLink href="/">Back to projects</RouteLink></section>}

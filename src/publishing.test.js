@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
-import { reelCaption, reelPermalink } from "./features/clips/instagramQueue.js";
+import { fitsDescription, queueDestinations, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -46,6 +46,25 @@ test("Instagram queue accepts shared and numbered captions and validates every e
   for (const metadata of [[], [...captions, captions[0]], [captions[0], {}]]) {
     assert.throws(() => request(metadata));
   }
+});
+
+test("queue consent covers Instagram, YouTube or both and requires a destination", () => {
+  const instagram = { platform: "instagram", account_id: "creator", display_name: "Creator" };
+  const youtube = { platform: "youtube", account_id: "channel", display_name: "Channel" };
+  const short = { visibility: "public", kids: "no", synthetic: "no" };
+  const request = consent => checked("InstagramQueueRequest", { schema_version: 1, expected_revision: 1,
+    idempotency_key: "link", source_url: "https://youtu.be/AbCdEfGhI_1", consent: { ...consent, confirmed: true,
+      rights_confirmed: true, interval_minutes: 60, metadata: reelCaption("Caption", false) } }).consent;
+  const both = request(queueDestinations("both", instagram, youtube, short));
+  assert.deepEqual(both.youtube, { account: { platform: "youtube", account_id: "channel" }, visibility: "public",
+    made_for_kids: false, contains_synthetic_media: false });
+  assert.equal(both.account.account_id, "creator");
+  assert.equal(request(queueDestinations("youtube", instagram, youtube, short)).account, undefined);
+  assert.equal(request(queueDestinations("instagram", instagram, undefined, short)).youtube, undefined);
+  assert.equal(fitsDescription("🌊".repeat(1250)), true);
+  assert.equal(fitsDescription("🌊".repeat(1251)), false);
+  assert.equal(shortLink("https://www.youtube.com/shorts/short-001"), "https://www.youtube.com/shorts/short-001");
+  assert.equal(shortLink("https://www.youtube.com.evil.invalid/shorts/a"), null);
 });
 
 test("posted Reel links use the Instagram origin and a Reel path", () => {

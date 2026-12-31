@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { instagramApi, ownerRead, reelCaption } from "./instagramQueue.js";
+import { fitsDescription, instagramApi, ownerRead, queueDestinations, reelCaption } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -29,7 +29,14 @@ export function ReelCaptionFields({ text, blank, onText, onBlank, number }) {
 
 export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, disabled, canSubmit, onConsent }) {
   const accounts = useRead(signal => ownerRead(() => instagramApi("accounts", { signal }), signal));
-  const account = accounts.data?.find(item => item.platform === "instagram");
+  const instagramAccount = accounts.data?.find(item => item.platform === "instagram");
+  const channel = accounts.data?.find(item => item.platform === "youtube");
+  const [destination, setDestination] = useState("instagram");
+  const [short, setShort] = useState({ visibility: "public", kids: "", synthetic: "" });
+  const toInstagram = destination !== "youtube", toYouTube = destination !== "instagram";
+  const chosen = [toInstagram && instagramAccount, toYouTube && channel].filter(Boolean);
+  const connected = chosen.length === Number(toInstagram) + Number(toYouTube);
+  const accountKey = [destination, ...chosen.map(item => item.account_id)].join(" ");
   const [rights, setRights] = useState(false);
   const [separate, setSeparate] = useState(false);
   const [drafts, setDrafts] = useState([]);
@@ -42,7 +49,13 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
       return { text, blank, error: text && error.message };
     }
   }), [drafts, numbered, maxClips]);
-  const complete = captions.every(item => item.metadata);
+  const shortReady = !toYouTube || Boolean(short.kids && short.synthetic);
+  const tooLong = toYouTube && captions.some(({ metadata }) => metadata && !fitsDescription(metadata.reel_caption));
+  const complete = captions.every(item => item.metadata) && shortReady && !tooLong;
+  function updateShort(patch) {
+    onConfirm(false);
+    setShort(previous => ({ ...previous, ...patch }));
+  }
   function updateCaption(index, patch) {
     setDrafts(previous => {
       const next = [...previous];
@@ -52,32 +65,48 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
   }
   const [downloadConfirmed, confirmDownload] = useState(false);
   const [approvedAccount, approveAccount] = useState(null);
-  useEffect(() => { onConfirm(false); setRights(false); confirmDownload(false); }, [account?.account_id, source]);
+  useEffect(() => { onConfirm(false); setRights(false); confirmDownload(false); }, [accountKey, source]);
   useEffect(() => {
-    if (!confirmed || !rights || !complete || approvedAccount !== account?.account_id || accounts.loading || accounts.error) {
+    if (!confirmed || !rights || !complete || !connected || approvedAccount !== accountKey || accounts.loading || accounts.error) {
       onConsent(null);
       return;
     }
-    onConsent({ account: { platform: "instagram", account_id: approvedAccount }, rights_confirmed: true,
+    onConsent({ ...queueDestinations(destination, instagramAccount, channel, short), rights_confirmed: true,
       confirmed: true, interval_minutes: 60, metadata: numbered ? captions.map(item => item.metadata) : captions[0].metadata,
       ...(downloadConfirmed && { download_confirmed: true }) });
-  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, account?.account_id, complete, captions, numbered, downloadConfirmed, onConsent]);
+  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, accountKey, connected, short, complete, captions, numbered, downloadConfirmed, onConsent]);
   return <fieldset className="pub pub-settings" disabled={disabled}>
-    <legend>Instagram posting settings</legend>
+    <legend>Posting settings</legend>
     <div className="pub-row">
-      <strong>{account ? account.display_name : "Instagram account"}</strong>
+      <strong>{chosen.length ? chosen.map(item => item.display_name).join(" · ") : "Posting accounts"}</strong>
       <button type="button" className="project-button subtle" disabled={accounts.loading}
-        onClick={() => { onConfirm(false); setRights(false); accounts.refresh(); }}>Refresh account</button>
+        onClick={() => { onConfirm(false); setRights(false); accounts.refresh(); }}>Refresh accounts</button>
     </div>
-    {accounts.loading && <p role="status">Checking the owner session and Instagram account…</p>}
+    {accounts.loading && <p role="status">Checking the owner session and posting accounts…</p>}
     {accounts.error && <p role="alert">{accounts.error}</p>}
-    {accounts.data && !account && <p>Connect Instagram to queue Reels. <a className="project-back" href="/api/v1/publishing/instagram/setup">Connect Instagram</a></p>}
-    <label>Destination<select value="instagram" onChange={() => {}}>
+    {accounts.data && toInstagram && !instagramAccount && <p>Connect Instagram to queue Reels. <a className="project-back" href="/api/v1/publishing/instagram/setup">Connect Instagram</a></p>}
+    <label>Destination<select value={destination} onChange={event => { onConfirm(false); setDestination(event.target.value); }}>
       <option value="instagram">Instagram Reels only</option>
-      <option value="youtube" disabled>YouTube Shorts only (awaiting approval)</option>
-      <option value="both" disabled>Both (awaiting approval)</option>
+      <option value="youtube" disabled={!channel}>YouTube Shorts only</option>
+      <option value="both" disabled={!channel}>Instagram Reels and YouTube Shorts</option>
     </select></label>
-    <p>Public Reels · one hour apart</p>
+    {accounts.data && !channel && <p>To post Shorts, <a className="project-back" href="/api/v1/publishing/youtube/setup">connect
+      your YouTube channel</a>, then refresh the accounts.</p>}
+    {toYouTube && <div className="pub-fields">
+      <label>YouTube visibility<select value={short.visibility} onChange={event => updateShort({ visibility: event.target.value })}>
+        <option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option>
+      </select></label>
+      <label>Made for kids?<select value={short.kids} onChange={event => updateShort({ kids: event.target.value })}>
+        <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
+      </select></label>
+      <label>Realistic altered or synthetic media?<select value={short.synthetic}
+        onChange={event => updateShort({ synthetic: event.target.value })}>
+        <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
+      </select></label>
+    </div>}
+    <p>{toInstagram && "Public Reels · "}one hour apart on each account</p>
+    {toYouTube && <p>Each Short uses its clip’s own title. The caption below becomes its description.</p>}
+    {tooLong && <p role="alert">Shorten the caption to fit a YouTube description.</p>}
     {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}
       onChange={event => setSeparate(event.target.checked)} />Use a different caption for each clip</label>}
     {maxClips > 1 && <p>{numbered
@@ -103,9 +132,9 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
       onChange={event => confirmDownload(event.target.checked)} />
       Clipr has permission to download this video directly from YouTube.</label>
     <label className="pub-check"><input type="checkbox" name="confirmed" checked={confirmed}
-      disabled={!account || accounts.loading || Boolean(accounts.error) || !complete || !rights}
-      onChange={event => { approveAccount(account.account_id); onConfirm(event.target.checked); }} />
-      {numbered ? "Approve these captions and public posting schedule." : "Approve this caption and public posting schedule."}</label>
+      disabled={!connected || accounts.loading || Boolean(accounts.error) || !complete || !rights}
+      onChange={event => { approveAccount(accountKey); onConfirm(event.target.checked); }} />
+      {numbered ? "Approve these captions and posting schedule." : "Approve this caption and posting schedule."}</label>
     <button type="submit" className="project-button" disabled={!canSubmit || !confirmed || !rights || accounts.loading}>Add to queue</button>
   </fieldset>;
 }
@@ -121,10 +150,10 @@ export function InstagramReceipt({ receipt, onAnother }) {
   return <section className="pub project-notice queue-receipt" aria-labelledby="queue-receipt">
     <h2 id="queue-receipt" tabIndex={-1} ref={heading => heading?.focus()}>Link #{receipt.sequence} queued</h2>
     <p>{receipt.state === "needs_original"
-      ? "Attach your original in the Instagram queue to start processing."
-      : "You can close this tab. Check the Instagram queue for processing and Reel status."}</p>
+      ? "Attach your original in the posting queue to start processing."
+      : "You can close this tab. Check the posting queue for processing and post status."}</p>
     <div className="pub-actions">
-      <RouteLink className="project-button" href="/publishing">View Instagram queue</RouteLink>
+      <RouteLink className="project-button" href="/publishing">View posting queue</RouteLink>
       <button className="project-button subtle" type="button" onClick={onAnother}>Add another link</button>
     </div>
   </section>;
