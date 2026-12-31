@@ -3,6 +3,7 @@ import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { createProjectClient } from "../../projectClient.js";
 import { navigateProject, newProjectHref, projectHref } from "../../projectRoutes.js";
 import { useJobSignal } from "../../hooks/useJobSignal.js";
+import { useProjectName } from "../../hooks/useProjectName.js";
 import { useProjectDraft } from "../../hooks/useProjectDraft.js";
 import { useJob } from "../../useJob.js";
 import { publishingApi } from "../clips/publishing.js";
@@ -28,7 +29,8 @@ function ProjectEditor({ route, workspace, capabilities }) {
   const projectId = route.projectId, kind = workspace.draft.kind;
   const feedback = useJob(scopes[kind], { projectId, restore: !route.draftView && !route.jobId,
     recoverPublishing: route.draftView && !route.jobId });
-  useJobSignal(feedback.job, feedback.pollError, workspace.name);
+  const { shownName, archived, restore, restoreError } = useProjectName(projectId, workspace, feedback.job);
+  useJobSignal(feedback.job, feedback.pollError, shownName);
   const instagramEnabled = kind === "clips" && capabilities.data?.instagram_queue === true && (route.draftView || !route.jobId);
   const instagram = useInstagramSubmission(projectId, instagramEnabled, workspace);
   const [history, setHistory] = useState({ loading: true, jobs: [], error: "" });
@@ -130,8 +132,10 @@ function ProjectEditor({ route, workspace, capabilities }) {
   return <>
     <h1 className="project-heading">{labels[kind]} project</h1>
     <div className="project-toolbar"><div className="project-title-field"><label htmlFor="project-name">Project name</label>
-      <input id="project-name" maxLength={120} value={workspace.name} onChange={event => workspace.client.edit({ name: event.target.value })} /></div>
+      <input id="project-name" maxLength={120} value={shownName} onChange={event => workspace.client.edit({ name: event.target.value })} /></div>
       <RouteLink className="project-back" href="/">← All projects</RouteLink></div>
+    {archived && <div className="project-notice" role="status"><p>This project is archived. It is only left out of the list.</p>
+      {restoreError && <p>{restoreError}</p>}<button className="project-button subtle" onClick={restore}>Restore project</button></div>}
     <DraftStatus workspace={workspace} quiet={!route.draftView && ["done", "partial"].includes(feedback.job?.status)} />
     <CapabilityNotice capabilities={capabilities} kind={kind} job={feedback.job} uploaded={uploaded} />
     {history.error && <div className="project-notice" role="alert"><p>{history.error}</p><button className="project-button" onClick={() => setRetry(value => value + 1)}>Retry loading saved jobs</button></div>}

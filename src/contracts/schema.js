@@ -5701,6 +5701,127 @@ export default {
       "title": "ProjectSettings",
       "type": "object"
     },
+    "ProjectSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "default": "clips",
+          "enum": [
+            "clips",
+            "story",
+            "template"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "content_profile": {
+          "default": "general",
+          "enum": [
+            "dialogue",
+            "cricket",
+            "general"
+          ],
+          "title": "Content Profile",
+          "type": "string"
+        },
+        "language": {
+          "default": "en",
+          "maxLength": 35,
+          "minLength": 2,
+          "title": "Language",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "current_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Current Revision",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "archived": {
+          "default": false,
+          "title": "Archived",
+          "type": "boolean"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "video_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Video Url"
+        },
+        "job_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "queued",
+                "running",
+                "completed",
+                "partial",
+                "failed",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job State"
+        },
+        "clips": {
+          "default": 0,
+          "title": "Clips",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "current_revision",
+        "created_at",
+        "updated_at",
+        "title"
+      ],
+      "title": "ProjectSummary",
+      "type": "object"
+    },
     "ProjectUpdate": {
       "additionalProperties": false,
       "properties": {
