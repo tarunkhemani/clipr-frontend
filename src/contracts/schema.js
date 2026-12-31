@@ -1175,6 +1175,36 @@ export default {
           "title": "Url",
           "type": "string"
         },
+        "part_start_seconds": {
+          "anyOf": [
+            {
+              "maximum": 99999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the part of the linked video begins. Without it a part begins with the video.",
+          "title": "Part Start Seconds"
+        },
+        "part_end_seconds": {
+          "anyOf": [
+            {
+              "maximum": 99999999,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Where the part of the linked video ends. Without a start and an end the whole video is used.",
+          "title": "Part End Seconds"
+        },
         "source_asset_id": {
           "anyOf": [
             {
