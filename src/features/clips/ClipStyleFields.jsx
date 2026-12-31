@@ -26,13 +26,14 @@ export function ClipStyleFields({ draft, onEdit, disabled }) {
 
 export function ClipSearchSummary({ summary, message }) {
   const { style, examined_lines: examined, eligible_lines: eligible, timing_excluded_lines: excluded,
-    timing_gap_count: gaps, reviewed_cuts: reviewed, review_status: status, reason, youtube_evidence_notes: evidence } = summary;
+    timing_gap_count: gaps, compared_cuts: compared, reviewed_cuts: reviewed, review_status: status, reason, youtube_evidence_notes: evidence } = summary;
   return <section className="clip-search-summary" aria-label="Saved clip search">
     <p><strong>{clipStyles[style]?.[0] ?? "Clip search"}</strong></p>
     {examined != null && eligible != null && <p>Examined {examined} of {eligible} eligible transcript lines.
       {eligible > examined && ` ${eligible - examined} eligible lines were unexamined.`}</p>}
     {excluded > 0 && <p>Excluded {excluded} {excluded === 1 ? "line" : "lines"} with uncertain timing.</p>}
     {gaps > 0 && <p>{gaps} {gaps === 1 ? "gap" : "gaps"} in transcript timing.</p>}
+    {compared > 0 && <p>Compared {compared} possible moments with each other.</p>}
     {reviewed > 0 && <p>Checked {reviewed} {reviewed === 1 ? "cut" : "cuts"} against the source transcript.</p>}
     {status === "incomplete" && <p>Source review was incomplete.</p>}
     {status === "unfinished" && <p>Clip search ended before review finished.</p>}

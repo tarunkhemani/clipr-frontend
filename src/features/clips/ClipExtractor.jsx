@@ -236,7 +236,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
               </div>
               <p id="clip-limits-help" className={invalidRange || invalidLength ? "clip-limit-error" : undefined} aria-live="polite">
                 {invalidRange ? "Minimum length must be at or below maximum length."
-                  : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 1 to 88 seconds."}
+                  : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 8 to 88 seconds. A quick moment can be shorter."}
               </p>
           </fieldset>}
           {queueing && problem && <p className="form-problem" role="status">{problem.text}</p>}
