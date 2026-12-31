@@ -13,7 +13,7 @@ import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleF
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
-import { resultMessage } from "../../jobPresentation.js";
+import { clipShortfall } from "../../jobPresentation.js";
 import { projectHref } from "../../projectRoutes.js";
 import { draftGameplay, lastGameplay, rememberGameplay } from "./gameplayChoice.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
@@ -145,6 +145,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const isProcessing = job && (job.status === "pending" || job.status === "processing");
   const isDone = job && (job.status === "done" || job.status === "partial");
   const isError = job && job.status === "error";
+  const hasClips = Boolean(isDone && job.clips?.length);
   const sourceReady = job?.outcome === "manual_ready";
   const noCandidates = job?.outcome === "no_candidates";
   const record = feedback.details?.record;
@@ -158,7 +159,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
 
   return (
     <div>
-      <JobFeedback {...feedback} onReset={onEditDraft} />
+      <JobFeedback {...feedback} onReset={onEditDraft} clipsShown={hasClips} />
       {!job && (
         <form style={s.inputSection} className="creation-form" ref={form} onSubmit={handleSubmit}
           onChange={event => { setHint(""); if (event.target.name !== "confirmed") setConfirmed(false); }}>
@@ -254,7 +255,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
         </form>
       )}
 
-      {job?.selection_summary && <ClipSearchSummary summary={job.selection_summary} message={noCandidates ? job.message : undefined} />}
+      {job?.selection_summary && !hasClips && <ClipSearchSummary summary={job.selection_summary} message={noCandidates ? job.message : undefined} />}
 
       {isProcessing && <>
         <ProcessingView job={job} steps={CLIP_STEPS} />
@@ -291,11 +292,11 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
 
       {isDone && (
         <div>
-          <div style={s.resultsHeader}>
+          <div style={s.resultsHeader} className="clip-results-header">
             <div>
-              <div style={s.resultsTitle}>{sourceReady ? "VIDEO READY TO REVIEW" : noCandidates ? "NO SUGGESTED CLIPS" : job.clips.length + (job.clips.length === 1 ? " CLIP RESULT" : " CLIP RESULTS")}</div>
-              <div style={s.resultsSub}>{sourceReady || noCandidates ? job.message : resultMessage(job)}</div>
-              {job.clips.length > 0 && <p className="job-muted">Open Review cut to add or remove gameplay for an individual clip.</p>}
+              <div style={s.resultsTitle}>{sourceReady ? "VIDEO READY TO REVIEW" : noCandidates ? "NO SUGGESTED CLIPS" : job.clips.length + (job.clips.length === 1 ? " CLIP READY" : " CLIPS READY")}</div>
+              {hasClips ? clipShortfall(job) && <p className="job-muted">{clipShortfall(job)}</p>
+                : <div style={s.resultsSub}>{job.message}</div>}
             </div>
             <button style={s.btnOutline} onClick={reset}>← NEW VIDEO</button>
             {automaticJob && onReselect && (noCandidates || failedRender || unverifiedCuts || job.clips.some(clip => clip.selection_method === "transcript_draft")) &&
@@ -306,6 +307,16 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             {(sourceReady || noCandidates) && job.project_id && <RouteLink className="project-back"
               href={projectHref(job.project_id, { jobId: job.job_id, clipReview: "source" })}>Choose a manual interval</RouteLink>}
           </div>
+          {simulation && <PublishingSummary status={status} />}
+          <div style={s.clipsGrid} className="clip-results">
+            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} canPost={canPost} publicPosting={instagramPublicPosting} onEditDraft={onEditDraft}
+              publishing={status}
+              onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}
+          </div>
+          {hasClips && job.selection_summary && <details className="clip-restyle" key={"search-" + job.job_id}>
+            <summary>How these clips were found</summary>
+            <ClipSearchSummary summary={job.selection_summary} message={clipShortfall(job)} />
+          </details>}
           {styleEnabled && onRestyle && matchesClipSource(workspace.draft, job.selection_source) &&
             <details className="clip-restyle" key={job.job_id}>
               <summary>Try another style</summary>
@@ -331,15 +342,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
               <button type="button" className="job-button" disabled={upload ? fileDisabled : disabled}
                 onClick={() => { settle(); onTranscribeAgain(job); }}>{submitting ? "Starting…" : "Transcribe again"}</button>
             </details>}
-          {simulation && <PublishingSummary status={status} />}
-          <div style={s.clipsGrid}>
-            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} canPost={canPost} publicPosting={instagramPublicPosting} onEditDraft={onEditDraft}
-              publishing={status}
-              onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}
-          </div>
         </div>
       )}
-      <JobDetails {...feedback} steps={CLIP_STEPS} />
+      <JobDetails {...feedback} steps={CLIP_STEPS} closed={hasClips} />
     </div>
   );
 }

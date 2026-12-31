@@ -41,7 +41,7 @@
 .project-remote-draft { max-height: 240px; overflow: auto; padding: 16px 0; }
 .project-remote-draft > div { margin-top: 12px; }
 .project-remote-draft pre { color: var(--project-text); white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; font: 12px/1.6 'Courier New', monospace; }
-.project-job-choice { display: flex; gap: 12px; align-items: center; margin-bottom: 24px; }
+.project-job-choice { display: flex; gap: 12px; align-items: center; margin: 14px 0 24px; }
 .project-job-choice select { background: var(--project-surface); color: var(--project-text); border: 1px solid var(--project-rule); padding: 10px 12px; max-width: 100%; font: 12px 'Courier New', monospace; }
 .project-upload { color: var(--project-text); font: 12px/1.6 'Courier New', monospace; margin: 8px 0; }
 .project-upload input { width: 100%; box-sizing: border-box; padding: 10px; background: var(--project-surface); border: 1px solid var(--project-rule); color: var(--project-text); }

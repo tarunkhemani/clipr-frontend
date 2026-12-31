@@ -1,7 +1,7 @@
 import { displayTime, resultMessage } from "../jobPresentation.js";
 
 export function JobFeedback({ job, error, canRecover, submitting, pollError, pollIssue, checkingStatus, lastCheckedAt,
-  cancelError, cancelling, retryError, retrying, retryUnconfirmed, client, onReset }) {
+  cancelError, cancelling, clipsShown = false, retryError, retrying, retryUnconfirmed, client, onReset }) {
   return <>
     {job && ["pending", "processing"].includes(job.status) && <div className="job-actions">
       <button className="job-button" disabled={submitting || cancelling || Boolean(job.cancel_requested_at)} onClick={() => client.cancel()}>
@@ -41,7 +41,7 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
         <button className="job-button" onClick={onReset}>RETURN TO SAVED INPUT</button>
       </div>
     </div>}
-    {job?.status === "partial" && <div className="job-notice" role="status">
+    {job?.status === "partial" && !clipsShown && <div className="job-notice" role="status">
       <strong>PARTIAL RESULTS</strong><p>{resultMessage(job)}</p>
       <p>Review the created outputs and any failed items below.</p>
       <button className="job-button" onClick={onReset}>RETURN TO SAVED INPUT</button>

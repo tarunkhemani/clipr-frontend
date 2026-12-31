@@ -5,6 +5,9 @@ export const resultMessage = job => (job.message || "")
   .replace(/\b(\d+) clips ready\./gu, (_, count) => count + (count === "1" ? " clip created." : " clips created."))
   .replace(/\b(\d+) clips failed\./gu, (_, count) => count + (count === "1" ? " clip failed." : " clips failed."));
 
+/** What there is to say besides the number of clips, which the results page already has in its heading. */
+export const clipShortfall = job => resultMessage(job).replace(/^\d+ clips? created\.\s*/u, "");
+
 export const displayTime = value => value
   ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })
   : "";

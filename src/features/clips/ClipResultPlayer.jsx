@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { VideoPlayer } from "../../components/VideoPlayer.jsx";
 import { useRead } from "../../hooks/useRead.js";
 import { createProjectClient } from "../../projectClient.js";
 import { boundedRead } from "../../readClient.js";
-import { styles as s } from "../../ui/styles.js";
 import { SpeedChoice } from "./SpeedChoice.jsx";
 
-export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSaved }) {
+/** The video with its download first. Captions, speed and the player's own tools go into the card's "Details" (`tools`). */
+export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSaved, tools, actions, onDuration }) {
   const api = useRef(null), mutation = useRef(null);
   const [now, setNow] = useState(() => performance.now());
   const clock = useRef(null);
@@ -76,20 +77,29 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
   const mediaJob = version ? { ...job, job_id: version.media_job_id, revision: version.media_revision } : job;
   const original = !version || version.media_asset_id === clip.asset_id;
   const duration = Number(((version?.media_duration_us ?? clip.duration * 1_000_000) / 1_000_000).toFixed(2));
+  useEffect(() => onDuration(duration), [duration]);
+  const player = !expired && (version || error);
   return <>
+    {!expired && !player && <p role="status">Loading clip…</p>}
+    {player && <VideoPlayer job={mediaJob} assetId={version?.media_asset_id ?? clip.asset_id} title={"Clip " + clip.clip_number + " preview"}
+      downloadName={"clip_" + clip.clip_number + ".mp4"} downloadLabel={ready ? "↓ DOWNLOAD" : "↓ DOWNLOAD ORIGINAL MP4"}
+      hideDownload={saving !== null || rendering || Boolean(error && version)}
+      originalPreview={Boolean(version && !ready)} rememberPosition onEditDraft={onEditDraft}
+      onOpenFraming={original ? onOpenFraming : undefined} tools={tools} actions={actions} />}
+    {!player && actions && <div className="job-actions" style={{ justifyContent: "center" }}>{actions}</div>}
     {seconds !== null && <div className={seconds <= 300 ? "project-notice" : "player-note"}>
       <strong>{expired ? "Download expired" : seconds <= 300 ? "Download soon" : "Download available"}</strong>
       {" · "}<time dateTime={clock.current.date.toISOString()}>{clock.current.date.toLocaleString()}</time>
       {!expired && <span role="timer"> · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")} remaining</span>}
     </div>}
-    {version?.editable && <div className="player-caption-choice clip-output-choice">
+    {version?.editable && tools.optionSlot && tools.open && createPortal(<div className="player-caption-choice clip-output-choice">
       <label><input type="checkbox" checked={included} disabled={saving !== null || loading}
         onChange={event => saveOptions({ include_captions: event.target.checked })} />Captions in this clip</label>
       <SpeedChoice label="Clip speed" value={clipRate} disabled={saving !== null || loading}
         onChange={clip_rate => saveOptions({ clip_rate })} />
       {version.include_gameplay && <SpeedChoice label="Gameplay speed" value={gameplayRate} disabled={saving !== null || loading}
         onChange={gameplay_rate => saveOptions({ gameplay_rate })} />}
-    </div>}
+    </div>, tools.optionSlot)}
     {(saving !== null || rendering) && <p className="player-note" role="status">
       Preparing clip {clip.clip_number}… Your download will appear here.
     </p>}
@@ -107,11 +117,5 @@ export function ClipResultPlayer({ clip, job, onEditDraft, onOpenFraming, onSave
     {(error || saveError) && <div className="player-issue" role="alert"><p>{error || saveError}</p>
       <button className="job-button" disabled={loading} onClick={() => { setSaveError(""); refresh(); }}>Check saved version</button>
     </div>}
-    {expired ? null : !version && !error ? <p role="status">Loading clip…</p> : <VideoPlayer job={mediaJob} assetId={version?.media_asset_id ?? clip.asset_id} title={"Clip " + clip.clip_number + " preview"}
-      downloadName={"clip_" + clip.clip_number + ".mp4"} downloadLabel={ready ? "↓ DOWNLOAD" : "↓ DOWNLOAD ORIGINAL MP4"}
-      hideDownload={saving !== null || rendering || Boolean(error && version)}
-      originalPreview={Boolean(version && !ready)} rememberPosition onEditDraft={onEditDraft}
-      onOpenFraming={original ? onOpenFraming : undefined} />}
-    {(version || error) && <time style={s.duration} aria-label="Video duration" dateTime={`PT${duration}S`}>{duration}s</time>}
   </>;
 }

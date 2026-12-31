@@ -132,7 +132,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
     <div className="project-toolbar"><div className="project-title-field"><label htmlFor="project-name">Project name</label>
       <input id="project-name" maxLength={120} value={workspace.name} onChange={event => workspace.client.edit({ name: event.target.value })} /></div>
       <RouteLink className="project-back" href="/">← All projects</RouteLink></div>
-    <DraftStatus workspace={workspace} />
+    <DraftStatus workspace={workspace} quiet={!route.draftView && ["done", "partial"].includes(feedback.job?.status)} />
     <CapabilityNotice capabilities={capabilities} kind={kind} job={feedback.job} uploaded={uploaded} />
     {history.error && <div className="project-notice" role="alert"><p>{history.error}</p><button className="project-button" onClick={() => setRetry(value => value + 1)}>Retry loading saved jobs</button></div>}
     {history.loading && <p className="project-muted" role="status">Loading saved jobs…</p>}
