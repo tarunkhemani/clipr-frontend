@@ -12,7 +12,7 @@ import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { PartPicker, videoLengths } from "./PartPicker.jsx";
-import { draftPart, limitText, needsPart, partEdit, partProblem, partText, youtubeVideoId } from "./videoPart.js";
+import { draftPart, limitText, needsPart, partEdit, partProblem, partText, linkedVideo, linkProblem } from "./videoPart.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { clipShortfall } from "../../jobPresentation.js";
@@ -64,7 +64,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const { job, submitting, setError } = feedback;
   // A part is only for a link, and not yet for automatic posting.
   const usesLink = !upload && !manualFile, picking = usesLink && !job && !optIn;
-  const videoId = youtubeVideoId(url), lastVideo = useRef(videoId);
+  const videoId = linkedVideo(url)?.url ?? null, lastVideo = useRef(videoId);
   const [partWanted, setPartWanted] = useState(false), [badTimes, setBadTimes] = useState({}), [partForm, setPartForm] = useState(0), [checking, setChecking] = useState(null);
   const length = videoLengths.known(videoId);
   const part = draftPart(workspace.draft), partOpen = Boolean(partWanted || part || needsPart(length, longestVideo));
@@ -110,7 +110,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     workspace.client.edit({ draft: partEdit(workspace.draft, chosen) });
   }
   function changeLink(value) {
-    const id = youtubeVideoId(value), another = id && lastVideo.current && id !== lastVideo.current;
+    const id = linkedVideo(value)?.url, another = id && lastVideo.current && id !== lastVideo.current;
     if (id) lastVideo.current = id;
     if (another) { setPartWanted(false); setBadTimes({}); setPartForm(count => count + 1); }
     workspace.client.edit({ draft: { url: value, ...(another ? { part_start_seconds: undefined, part_end_seconds: undefined } : {}) } });
@@ -175,7 +175,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       return;
     }
     if (manualFile) { setError("Choose a source video to review."); return; }
-    if (!url.trim()) { point({ text: "Paste a YouTube link here, or choose a video file below.", find: "#clip-url" }); return; }
+    if (!url.trim()) { point({ text: "Paste a YouTube or Twitch link here, or choose a video file below.", find: "#clip-url" }); return; }
+    if (linkProblem(url)) { point({ text: linkProblem(url), find: "#clip-url" }); return; }
     if (disabled) return;
     settle();
     if (!part && longestVideo && videoId && !length?.seconds) { startWhole(); return; }
@@ -248,9 +249,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
           </div>}
           {!upload && !manualFile && <>
-            <label style={s.sectionTitle} htmlFor="clip-url">YouTube URL</label>
+            <label style={s.sectionTitle} htmlFor="clip-url">YouTube or Twitch link</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=... or https://twitch.tv/videos/..."
                 value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
               {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
@@ -269,7 +270,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                 {submitting ? "Starting…" : manualFile ? "Review video" : "Find clips from this file"}
               </button>}
               <button type="button" className="project-button subtle" disabled={busy}
-                onClick={useLink}>Use a YouTube link</button>
+                onClick={useLink}>Use a link instead</button>
             </div>}
             {hint && !queueing && (upload || manualFile) && <p className="form-problem" role="alert">{hint}</p>}
           </div>}
@@ -354,7 +355,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             : <button type="button" className="job-button" disabled={fileDisabled || uploading || feedback.canRecover}
               onClick={() => onReselect(job.job_id, replacementId)}>Find clips from this file</button>)}
           <div className="clip-recovery-links">
-            <a href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noreferrer">How to download your own YouTube upload</a>
+            {linkedVideo(url)?.site !== "twitch" &&
+              <a href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noreferrer">How to download your own YouTube upload</a>}
             <button type="button" className="project-button subtle" disabled={busy} onClick={onEditDraft}>Return to saved input</button>
           </div>
         </section> : <JobError job={job} steps={CLIP_STEPS} onReset={onEditDraft} />}

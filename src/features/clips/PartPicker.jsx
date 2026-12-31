@@ -29,7 +29,7 @@ export function PartPicker({ open, part, bad, length, checking, longest, problem
   const complete = !problem && part?.end !== undefined;
   const about = checking ? "Checking how long this video is…"
     : length?.seconds ? `This video is ${clockText(length.seconds)} long.${needed ? ` Choose a part of up to ${limitText(longest)}.` : ""}`
-    : length?.live ? "This is a live stream, or YouTube is still processing it. Clipr can use it once it is ready."
+    : length?.live ? "This is a live stream, or its site is still processing it. Clipr can use it once it is ready."
     : needed ? `This video is too long to use whole. Choose a part of up to ${limitText(longest)}.`
     : length?.failed ? "Clipr could not check how long this video is. You can still choose a part." : "";
   return <fieldset className="clip-part">

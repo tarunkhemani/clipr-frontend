@@ -1,4 +1,4 @@
-import { draftPart, youtubeVideoId } from "./videoPart.js";
+import { draftPart, linkedVideo } from "./videoPart.js";
 
 export const clipStyles = {
   best: ["Best overall", "A clear exchange, useful insight or story that stands on its own."],
@@ -20,6 +20,6 @@ export function matchesClipSource(draft, source) {
   if (!source) return false;
   if (draft.source_asset_id) return draft.file_mode === "automatic" && draft.source_asset_id === source.source_asset_id;
   if (!source.url) return false;
-  const id = youtubeVideoId(draft.url), part = draftPart(draft);
-  return id !== null && source.url === `https://www.youtube.com/watch?v=${id}${part ? `#t=${part.start ?? 0}-${part.end}` : ""}`;
+  const video = linkedVideo(draft.url), part = draftPart(draft);
+  return video !== null && source.url === `${video.url}${part ? `#t=${part.start ?? 0}-${part.end}` : ""}`;
 }

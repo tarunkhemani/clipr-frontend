@@ -11,7 +11,7 @@ export function VideoUpload({ assetId, onChange, onBusy, inputRef, invalid, purp
   callbacks.current = { onChange, onBusy };
   const source = purpose === "source";
   const label = source ? "Source video" : "Background video";
-  const hint = sourceJobId ? "Choose or drop the video from this YouTube link. Clipping starts after upload with your saved settings."
+  const hint = sourceJobId ? "Choose or drop the video from this link. Clipping starts after upload with your saved settings."
     : waitForConsent ? "Attach your original video. Confirm the publishing settings below to start clipping."
     : automatic ? "Choose or drop a video from your device. Clipping starts after upload with your current settings."
     : "Choose or drop a video to review and frame a cut manually.";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, youtubeVideoId } from "./features/clips/videoPart.js";
+import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, linkedVideo, linkProblem } from "./features/clips/videoPart.js";
 
 const video = "https://www.youtube.com/watch?v=AbCdEfGhI_1";
 
@@ -31,8 +31,21 @@ test("a clip of a part shows where it is in the whole video", () => {
 });
 
 test("only links to one video have an identity", () => {
-  for (const url of [video, "https://youtu.be/AbCdEfGhI_1?t=5", "https://m.youtube.com/live/AbCdEfGhI_1", video + "#t=1-2"]) assert.equal(youtubeVideoId(url), "AbCdEfGhI_1");
-  for (const url of ["", "AbCdEfGhI_1", "https://www.youtube.com/@channel", "https://youtu.be/short", "https://example.com/watch?v=AbCdEfGhI_1"]) assert.equal(youtubeVideoId(url), null);
+  for (const url of [video, "https://youtu.be/AbCdEfGhI_1?t=5", "https://m.youtube.com/live/AbCdEfGhI_1", video + "#t=1-2"]) assert.deepEqual(linkedVideo(url), { site: "youtube", name: "YouTube", url: video });
+  for (const url of ["", "AbCdEfGhI_1", "https://www.youtube.com/@channel", "https://youtu.be/short", "https://example.com/watch?v=AbCdEfGhI_1"]) assert.equal(linkedVideo(url), null);
+  const stream = "https://www.twitch.tv/videos/2960555530";
+  for (const url of [stream, " https://twitch.tv/videos/2960555530/?t=1h2m ", "http://m.twitch.tv/videos/2960555530", stream + "#t=1-2"]) {
+    assert.deepEqual(linkedVideo(url), { site: "twitch", name: "Twitch", url: stream });
+  }
+  for (const url of ["https://www.twitch.tv/monstercat", "https://clips.twitch.tv/2960555530", "https://www.twitch.tv/videos/0", "https://www.twitch.tv/videos/12a",
+    "https://www.twitch.tv/videos/2960555530/x", "https://a@twitch.tv/videos/2960555530", "https://twitch.tv:443/videos/2960555530", "https://eviltwitch.tv/videos/2960555530"]) {
+    assert.equal(linkedVideo(url), null, url);
+  }
+});
+
+test("a Twitch link that is not a recording is explained beside the link", () => {
+  for (const url of ["https://www.twitch.tv/monstercat", " https://clips.twitch.tv/abc ", "https://www.twitch.tv/videos/12a"]) assert.match(linkProblem(url), /recorded Twitch stream/, url);
+  for (const url of ["", "twitch", video, "https://twitch.tv/videos/12", "https://eviltwitch.tv/x", "https://www.youtube.com/@channel"]) assert.equal(linkProblem(url), null, url);
 });
 
 test("each wrong part says what to change and where", () => {

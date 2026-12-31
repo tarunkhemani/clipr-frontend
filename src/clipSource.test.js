@@ -18,5 +18,9 @@ test("a saved result belongs to the same video and the same part of it", () => {
   assert.ok(!same(part, video));
   assert.ok(!same({ ...part, part_end_seconds: 14401 }, `${video}#t=7200-14400`));
   assert.ok(!same({ part_start_seconds: 7200 }, `${video}#t=7200-14400`));
+  const stream = "https://www.twitch.tv/videos/2960555530";
+  assert.ok(same({ url: "https://twitch.tv/videos/2960555530?t=5s", ...part }, `${stream}#t=7200-14400`));
+  assert.ok(!same({ url: "https://twitch.tv/videos/2960555531" }, stream));
+  assert.ok(!same({ url: stream }, video));
   assert.ok(!same({ url: "https://youtu.be/Different_1", ...part }, `${video}#t=7200-14400`));
 });

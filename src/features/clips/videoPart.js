@@ -25,17 +25,29 @@ export function sourceTimes(source, part) {
   return `In the whole video ${part.start_us === undefined ? "about " : ""}${formatTime(origin + source.start_us)} – ${formatTime(origin + source.end_us)}`;
 }
 
-export function youtubeVideoId(value) {
+/** The site and the one address of a linked video, or null. The same rule as in the backend. */
+export function linkedVideo(value) {
   const input = value.trim();
   if (!/^https?:\/\/[^/:?#@]+(?:[/?#]|$)/iu.test(input) || /[\x00-\x1f\\]/u.test(input) || !URL.canParse(input)) return null;
   const url = new URL(input);
+  if (["twitch.tv", "www.twitch.tv", "m.twitch.tv"].includes(url.hostname)) {
+    const stream = /^\/videos\/([1-9]\d{0,19})\/?$/u.exec(url.pathname)?.[1];
+    return stream ? { site: "twitch", name: "Twitch", url: `https://www.twitch.tv/videos/${stream}` } : null;
+  }
   let id;
   if (url.hostname === "youtu.be") id = url.pathname.slice(1);
   else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(url.hostname)) {
     const ids = url.searchParams.getAll("v");
     id = url.pathname === "/watch" && ids.length === 1 ? ids[0] : /^\/(?:shorts|embed|live)\/([^/]+)$/u.exec(url.pathname)?.[1];
   }
-  return /^[A-Za-z0-9_-]{11}$/u.test(id ?? "") ? id : null;
+  return /^[A-Za-z0-9_-]{11}$/u.test(id ?? "") ? { site: "youtube", name: "YouTube", url: `https://www.youtube.com/watch?v=${id}` } : null;
+}
+
+/** What to paste instead of a Twitch channel, live stream or clip. The server explains every other wrong link. */
+export function linkProblem(value) {
+  const input = value.trim(), host = URL.canParse(input) ? new URL(input).hostname : "";
+  return (host === "twitch.tv" || host.endsWith(".twitch.tv")) && !linkedVideo(input)
+    ? "Use the link of a recorded Twitch stream, such as https://www.twitch.tv/videos/123456789. Links to channels, live streams and Twitch clips do not work." : null;
 }
 
 // "#t=7200-14400" after a link: only that part of the video, in seconds. The same rule as in the backend.

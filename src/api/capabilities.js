@@ -13,7 +13,7 @@ export function capabilityMessage(capabilities, kind, job, uploaded) {
   if (!capabilities) return "";
   if (!creationAvailable(capabilities, kind, uploaded)) {
     if (kind === "clips" && !uploaded && creationAvailable(capabilities, kind, true)) {
-      return "YouTube link import is unavailable. Choose a video file to find clips.";
+      return "Link import is unavailable. Choose a video file to find clips.";
     }
     return "Video creation is unavailable. Check the local Clipr setup, then check availability again. Your saved input is kept.";
   }
