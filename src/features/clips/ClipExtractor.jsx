@@ -249,9 +249,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
           </div>}
           {!upload && !manualFile && <>
-            <label style={s.sectionTitle} htmlFor="clip-url">YouTube or Twitch link</label>
+            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : "YouTube or Twitch link"}</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=... or https://twitch.tv/videos/..."
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : "https://youtube.com/watch?v=... or https://twitch.tv/videos/..."}
                 value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
               {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
