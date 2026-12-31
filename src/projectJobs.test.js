@@ -93,6 +93,9 @@ test("style selection has a separate submission key from retrying the same saved
   assert.equal(requests[1].source_job_id, jobId);
   assert.notEqual(requests[1].idempotency_key, requests[0].idempotency_key);
   assert.deepEqual(requests[2], requests[1]);
+  await client.submitProject(2, jobId, undefined, undefined, "transcribe_again");
+  assert.equal(requests[3].selection_mode, "transcribe_again");
+  assert.notEqual(requests[3].idempotency_key, requests[1].idempotency_key);
 });
 
 test("project identities coexist and reload without clobbering another project of the same type", async t => {

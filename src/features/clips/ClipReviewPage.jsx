@@ -9,6 +9,9 @@ import { ClipExportPanel } from "./ClipExportPanel.jsx";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { CaptionEditControls, ManualFramingControls } from "./ClipReviewControls.jsx";
 import { SpeedChoice } from "./SpeedChoice.jsx";
+import { collectEdits, noEdits, readKept, restoreEdits, savedSource, writeKept } from "./reviewEdits.js";
+import { displayTime } from "../../jobPresentation.js";
+import { askBeforeLeaving } from "../../leaving.js";
 import "../../ui/framing.css";
 import "../../ui/clipReview.css";
 
@@ -20,7 +23,6 @@ const reviewStatus = {
   legacy: "Saved clip suggestion",
 };
 const timeRange = interval => `${formatTime(interval.start_us)} – ${formatTime(interval.end_us)}`;
-const savedSource = review => review?.sequence?.reviewed_cut?.source || review?.decision?.source || review?.proposed;
 const portraitCanvas = { width: 1080, height: 1920 };
 const sameBounds = (a, b) => a?.start_us === b?.start_us && a?.end_us === b?.end_us;
 
@@ -60,12 +62,12 @@ export default function ClipReviewPage({ route, onSaved }) {
   const outputId = route.clipReview === "source" ? null : route.clipReview;
   const [review, setReview] = useState(null), [retry, setRetry] = useState(0), [error, setError] = useState("");
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(""), [playError, setPlayError] = useState("");
-  const [view, setView] = useState(outputId ? "cut" : "source"), [bounds, setBounds] = useState(null);
-  const [textEdits, setTextEdits] = useState({}), [styleEdits, setStyleEdits] = useState({}), [framingDraft, setFramingDraft] = useState(null);
-  const [lookEdit, setLookEdit] = useState(null);
-  const [gameEdit, setGameEdit] = useState(null);
-  const [gameplayEdit, setGameplayEdit] = useState(null), [captionEdit, setCaptionEdit] = useState(null);
-  const [clipRateEdit, setClipRateEdit] = useState(null), [gameplayRateEdit, setGameplayRateEdit] = useState(null);
+  const [view, setView] = useState(outputId ? "cut" : "source");
+  // Everything changed on this page and not saved yet. `restored` says what came back from an earlier visit.
+  const [edits, setEdits] = useState(null), [restored, setRestored] = useState(null), stored = useRef(false);
+  const edit = patch => setEdits(current => ({ ...current, ...(typeof patch === "function" ? patch(current) : patch) }));
+  const { bounds = null, text: textEdits = {}, style: styleEdits = {}, look: lookEdit = null, framing: framingDraft = null, gameplay: gameEdit = null,
+    includeGameplay: gameplayEdit = null, includeCaptions: captionEdit = null, clipRate: clipRateEdit = null, gameplayRate: gameplayRateEdit = null } = edits ?? {};
   const [preview, setPreview] = useState(null), [frameNotice, setFrameNotice] = useState("");
   const context = view === "before" ? review?.before : view === "after" ? review?.after : null;
   const source = savedSource(review);
@@ -93,17 +95,27 @@ export default function ClipReviewPage({ route, onSaved }) {
   const picture = { width: canvas.width, height: sourcePanelHeight(canvas, includeGameplay) };
   const canSave = interval && (!includeGameplay || review?.include_gameplay || game) && (!includeCaptions || (Object.values(textEdits).every(text => text.trim()) &&
     (!Object.hasOwn(styleEdits, "size") || (Number.isInteger(size) && size >= 1 && size <= 300))));
-  const unsaved = !interval || !sameBounds(interval, source) || Object.keys(textEdits).length > 0 ||
-    Object.keys(styleEdits).length > 0 || Boolean(framingDraft) || lookChanged || gameChanged || layoutChanged || captionsChanged || clipRateChanged || gameplayRateChanged;
   const back = projectHref(route.projectId, { jobId: route.jobId });
+  const pending = review && edits ? collectEdits(review, edits) : null;
+  const unsaved = !source || Boolean(pending);
+  const unplaced = restored?.unplaced ?? [];
 
-  function loadEdit(value) {
-    const saved = savedSource(value);
+  useEffect(() => {
+    if (!review || !edits) return;
+    const keep = pending || unplaced.length ? { ...pending, ...(unplaced.length ? { unplaced } : {}) } : null;
+    if (keep || stored.current) writeKept(route.jobId, outputId, keep);
+    stored.current = Boolean(keep);
+  }, [review, edits, restored]);
+  useEffect(() => pending ? askBeforeLeaving("This clip has changes that are not saved. They stay in this browser, but the clip does not have them yet. Leave this page?")
+    : undefined, [Boolean(pending)]);
+
+  // Reading a clip puts unsaved changes back. After a save there are none.
+  function loadEdit(value, kept = null) {
+    const back = kept && restoreEdits(value, kept.edits);
+    stored.current = Boolean(kept) || stored.current;
     setReview(value);
-    setBounds({ start: String((saved?.start_us ?? 0) / 1_000_000),
-      end: String((saved?.end_us ?? Math.min(30_000_000, value.source_asset.metadata.duration_us)) / 1_000_000) });
-    setTextEdits({}); setStyleEdits({}); setLookEdit(null); setFramingDraft(null); setGameplayEdit(null); setCaptionEdit(null);
-    setClipRateEdit(null); setGameplayRateEdit(null); setGameEdit(null);
+    setEdits(back ? back.edits : noEdits(value));
+    setRestored(back && (collectEdits(value, back.edits) || back.unplaced.length) ? { at: kept.at, unplaced: back.unplaced } : null);
   }
 
   useEffect(() => {
@@ -118,7 +130,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       return value;
     }, controller, 30000, "Loading the saved clip review timed out.").then(value => {
       if (!controller.signal.aborted) {
-        loadEdit(value);
+        loadEdit(value, readKept(route.jobId, outputId));
         setLoading(false);
       }
     }).catch(error => {
@@ -159,7 +171,7 @@ export default function ClipReviewPage({ route, onSaved }) {
   }
 
   function setBoundary(edge, timeUs) {
-    setBounds(current => ({ ...current, [edge]: String(timeUs / 1_000_000) }));
+    edit(current => ({ bounds: { ...current.bounds, [edge]: String(timeUs / 1_000_000) } }));
     setFrameNotice("");
   }
 
@@ -215,7 +227,10 @@ export default function ClipReviewPage({ route, onSaved }) {
 
   function saveSequence() {
     if (!canSave) return;
-    operation("Saving cut…", async signal => {
+    // Seconds that were not in the clip get their own crop, which takes about as long as they last.
+    const shown = review.sequence?.reviewed_cut?.source || review.proposed;
+    const longer = shown && (interval.start_us < shown.start_us || interval.end_us > shown.end_us);
+    operation(longer ? "Saving cut and framing the added seconds…" : "Saving cut…", async signal => {
       const body = { ...baseRequest(), interval, caption_text: includeCaptions ? textEdits : {} };
       if (gameChanged) body.gameplay = game;
       if (layoutChanged) body.include_gameplay = includeGameplay;
@@ -248,7 +263,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       }
       if (view === "saved") loadContext(outputId ? "cut" : "source");
       setPreview(null); loadEdit(result); onSaved?.();
-    });
+    }, longer ? 120000 : 30000);
   }
 
   function moveFrame(edge, direction) {
@@ -303,6 +318,13 @@ export default function ClipReviewPage({ route, onSaved }) {
       <p>{error}</p><button disabled={disabled} onClick={() => {
         loadContext(outputId ? "cut" : "source"); setPreview(null); setRetry(value => value + 1);
       }}>Reload review</button>
+      {pending && <p>Your changes are kept. Reload review does not remove them.</p>}
+    </div>}
+    {restored && <div className="review-kept" role="status">
+      {pending && <p>Your unsaved changes from {displayTime(restored.at)} are back. The clip gets them when you save.</p>}
+      {unplaced.length > 0 && <><p>These captions have changed in the saved clip since you typed, so your text was not put back:</p>
+        <ul>{unplaced.map((entry, index) => <li key={index}>“{entry.text}” at {formatTime(entry.at_us)} in the source{entry.now == null ? "" : `, which now says “${entry.now}”`}</li>)}</ul></>}
+      <button type="button" disabled={disabled} onClick={() => { setEdits(noEdits(review)); setRestored(null); }}>{pending ? "Discard my changes" : "Got it"}</button>
     </div>}
     {review && <>
       {outputId && <p className="framing-muted">{reviewStatus[review.selection_method]} · Source {timeRange(review.proposed)}</p>}
@@ -347,16 +369,16 @@ export default function ClipReviewPage({ route, onSaved }) {
       {bounds && <form onSubmit={event => { event.preventDefault(); saveSequence(); }}>
         <ClipLayoutChoice legend="Layout for this clip" includeGameplay={includeGameplay} disabled={disabled}
           gameplay={game} savedLegacy={review.include_gameplay && !review.gameplay}
-          onGameChange={value => { setGameEdit(value); setGameplayRateEdit(null); }} onChange={setGameplayEdit} />
-        <SpeedChoice label="Clip speed" value={clipRate} disabled={disabled} onChange={setClipRateEdit} />
-        {includeGameplay && <SpeedChoice label="Gameplay speed" value={gameplayRate} disabled={disabled} onChange={setGameplayRateEdit} />}
+          onGameChange={value => edit({ gameplay: value, gameplayRate: null })} onChange={value => edit({ includeGameplay: value })} />
+        <SpeedChoice label="Clip speed" value={clipRate} disabled={disabled} onChange={value => edit({ clipRate: value })} />
+        {includeGameplay && <SpeedChoice label="Gameplay speed" value={gameplayRate} disabled={disabled} onChange={value => edit({ gameplayRate: value })} />}
         {review.analysis_id && <ClipCaptionChoice legend="Captions for this clip" includeCaptions={includeCaptions}
-          onChange={setCaptionEdit} disabled={disabled} />}
+          onChange={value => edit({ includeCaptions: value })} disabled={disabled} />}
         <fieldset className="framing-controls" disabled={disabled}>
           <legend>Source interval</legend>
           <div className="framing-fields">{[["start", "Start (seconds)", review.before], ["end", "End (seconds)", review.after]].map(([edge, label, turn]) => <div key={edge}>
             <label>{label}<input type="number" min="0" max={durationUs / 1_000_000} step="0.000001" value={bounds[edge]}
-              onChange={event => { setFrameNotice(""); setBounds(current => ({ ...current, [edge]: event.target.value })); }} /></label>
+              onChange={event => { setFrameNotice(""); edit(current => ({ bounds: { ...current.bounds, [edge]: event.target.value } })); }} /></label>
             <div className="clip-review-buttons">
               <button type="button" disabled={!interval} aria-label={"Previous frame for " + edge} onClick={() => moveFrame(edge, "previous")}>−1 frame</button>
               <button type="button" disabled={!interval} aria-label={"Next frame for " + edge} onClick={() => moveFrame(edge, "next")}>+1 frame</button>
@@ -370,12 +392,12 @@ export default function ClipReviewPage({ route, onSaved }) {
           {!interval && <p className="framing-error">Enter an end after the start, within the saved source.</p>}
         </fieldset>
         {includeCaptions && review.captions && <CaptionEditControls track={review.captions} origin={source.start_us} disabled={disabled}
-          textEdits={textEdits} styleEdits={styleEdits} onText={(id, text) => setTextEdits(current => ({ ...current, [id]: text }))}
+          textEdits={textEdits} styleEdits={styleEdits} onText={(id, text) => edit(current => ({ text: { ...current.text, [id]: text } }))}
           look={lookEdit ?? savedLook} lookChanged={lookChanged}
-          onLook={value => { setLookEdit(value); setStyleEdits({}); }}
-          onStyle={(key, value) => setStyleEdits(current => ({ ...current, [key]: value }))} onBoundary={setBoundary} />}
+          onLook={value => edit({ look: value, style: {} })}
+          onStyle={(key, value) => edit(current => ({ style: { ...current.style, [key]: value } }))} onBoundary={setBoundary} />}
         {!outputId && <ManualFramingControls framing={manualFraming} minZoom={minimumCropZoom(fill)} disabled={disabled}
-          onChange={(key, value) => setFramingDraft({ ...manualFraming, [key]: value })} />}
+          onChange={(key, value) => edit({ framing: { ...manualFraming, [key]: value } })} />}
         <div className="framing-actions">
           <button type="button" disabled={!interval || disabled} onClick={auditionInterval}>Play selected interval</button>
           <button type="submit" className="framing-primary" disabled={!canSave || disabled}>{outputId ? "Save cut" : "Save interval"}</button>

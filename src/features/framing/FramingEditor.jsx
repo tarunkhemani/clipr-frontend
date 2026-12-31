@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { createFramingClient, cropFromControls, cropZoom, fillAperture, minimumCropZoom, sourcePanelHeight, validateFramingExport } from "../../framingClient.js";
+import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
+import { createFramingClient, cropFromControls, cropZoom, fillAperture, framingChoices, minimumCropZoom, sourcePanelHeight, validateFramingExport } from "../../framingClient.js";
 import { formatTime } from "../../playbackTiming.js";
 import { boundedRead } from "../../readClient.js";
 import "../../ui/framing.css";
@@ -167,15 +168,22 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
 
   useEffect(() => {
     if (!workspace || !exportJob || !["queued", "running"].includes(exportJob.state)) return;
-    const controller = new AbortController(); let timer;
+    const controller = new AbortController(); let timer, failures = 0;
     async function poll() {
+      clearTimeout(timer);
       try {
         const job = validateFramingExport(await boundedRead(signal => client.current.api.job(exportJob.id, signal), controller, 30000,
           "Checking the export timed out. Retry its saved status."), workspace);
-        if (!controller.signal.aborted) { setExportJob(job); setExportError(""); if (["queued", "running"].includes(job.state)) timer = setTimeout(poll, 1500); }
-      } catch (error) { if (error.name !== "AbortError") setExportError(error.message); }
+        if (!controller.signal.aborted) { failures = 0; setExportJob(job); setExportError(""); if (["queued", "running"].includes(job.state)) timer = setTimeout(poll, 1500); }
+      } catch (error) {
+        if (error.name === "AbortError" || controller.signal.aborted) return;
+        setExportError(error.message);
+        failures += 1;
+        if (worthRetrying(error)) timer = setTimeout(poll, retryDelay(failures));
+      }
     }
-    poll(); return () => { clearTimeout(timer); controller.abort(); };
+    const stop = onReturn(() => { if (failures) poll(); });
+    poll(); return () => { stop(); clearTimeout(timer); controller.abort(); };
   }, [exportJob?.id, exportJob?.state, workspace?.edit_revision, pollVersion]);
 
   function seek(value, selectShot = false) {
@@ -215,6 +223,8 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
     const preview = await client.current.preview(value, signal);
     if (mounted.current && !signal.aborted) setMedia(current => ({ ...current, portraitUrl: preview.url, revision: value.edit_revision }));
   }
+  const people = item ? workspace.subjects.filter(subject => subject.item_id === item.id) : [];
+  const choices = item ? framingChoices(workspace, item, override.mode) : null;
   const duration = item ? item.timeline.end_us - item.timeline.start_us : 0;
   const validRegions = (override.regions || []).every(region => region.timeline.start_us >= 0 && region.timeline.start_us < region.timeline.end_us && region.timeline.end_us <= duration &&
     region.box.width > 0 && region.box.height > 0 && region.box.x >= 0 && region.box.y >= 0 && region.box.x + region.box.width <= 1 && region.box.y + region.box.height <= 1);
@@ -236,6 +246,11 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
       <div className="framing-comparison">
         <figure><figcaption>Original <output aria-live="off" aria-label="Original source time" data-source-us={clock.source.start_us + timeUs - clock.timeline.start_us}>{formatTime(clock.source.start_us + timeUs - clock.timeline.start_us)}</output></figcaption>
           <div className="framing-original"><video ref={original} src={media.sourceUrl} muted playsInline preload="auto" aria-label="Original source" onError={() => setError("The original could not be played. Retry its saved file check.")} />
+            {clock.id === item.id && ["automatic", "subject", "both"].includes(override.mode) && people.map((person, index) =>
+              <button key={person.subject_id} type="button" className="framing-person" aria-label={`Follow person ${index + 1}`} aria-pressed={override.subject_id === person.subject_id}
+                disabled={Boolean(busy) || pending || workspace.edit_revision !== workspace.current_revision}
+                onClick={() => edit({ mode: "subject", crop: [], regions: [], subject_id: person.subject_id })}
+                style={{ left: `${person.box.x * 100}%`, top: `${person.box.y * 100}%`, width: `${person.box.width * 100}%`, height: `${person.box.height * 100}%` }}><span style={person.box.y < .12 ? { top: "100%", bottom: "auto" } : undefined}>{index + 1}</span></button>)}
             {guideCrop && <div className="framing-crop-guide" aria-hidden="true" style={{ left: `${guideCrop.x * 100}%`, top: `${guideCrop.y * 100}%`, width: `${guideCrop.width * 100}%`, height: `${guideCrop.height * 100}%` }} />}
             {(override.regions || []).filter(region => clock.id === item.id && region.timeline.start_us <= timeUs - item.timeline.start_us && region.timeline.end_us > timeUs - item.timeline.start_us).map((region, index) =>
               <div key={index} className="framing-region-guide" aria-hidden="true" style={{ left: `${region.box.x * 100}%`, top: `${region.box.y * 100}%`, width: `${region.box.width * 100}%`, height: `${region.box.height * 100}%` }} />)}
@@ -265,11 +280,13 @@ export function FramingEditor({ identity, initialTimeUs = 0, onSaved }) {
         <fieldset disabled={Boolean(busy) || pending || workspace.edit_revision !== workspace.current_revision} className="framing-controls"><legend>Shot framing</legend>
           <label htmlFor={`${id}-mode`}>Composition<select id={`${id}-mode`} aria-label="Composition" value={override.mode} onChange={event => changeMode(event.target.value)}>
             <option value="automatic">Captured automatic plan</option><option value="fit">Fit the whole picture</option><option value="fill">Fill the portrait</option>
-            <option value="both">Keep both people</option><option value="subject" disabled={!workspace.subjects.some(subject => subject.item_id === item.id)}>Lock a subject</option>
+            <option value="both" disabled={!choices.both}>Keep both people</option><option value="subject" disabled={!choices.subject}>Follow one person</option>
             <option value="region">Protect a region</option><option value="manual">Manual crop</option></select></label>
-          {override.mode === "subject" && <label htmlFor={`${id}-subject`}>Subject<select id={`${id}-subject`} aria-label="Subject" value={override.subject_id || ""}
+          {choices.note && <p className="framing-muted">{choices.note}</p>}
+          {override.mode === "both" && dirty && <p className="framing-muted">Save the shot to see both people.</p>}
+          {override.mode === "subject" && <label htmlFor={`${id}-subject`}>Person<select id={`${id}-subject`} aria-label="Person" value={override.subject_id || ""}
             onChange={event => edit({ ...override, subject_id: event.target.value })}>
-            {workspace.subjects.filter(subject => subject.item_id === item.id).map((subject, index) => <option key={subject.subject_id} value={subject.subject_id}>Subject {index + 1} · {subject.box.x < .5 ? "left" : "right"}</option>)}</select></label>}
+            {people.map((person, index) => <option key={person.subject_id} value={person.subject_id}>Person {index + 1} · {person.box.x + person.box.width / 2 < .5 ? "left" : "right"}</option>)}</select></label>}
           {key && override.mode === "manual" && <div className="framing-crop-controls">
             {[["horizontal", "Crop horizontal position", (key.x + key.width / 2) * 100, 0, 100, 1],
               ["vertical", "Crop vertical position", (key.y + key.height / 2) * 100, 0, 100, 1],

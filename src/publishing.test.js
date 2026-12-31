@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
+import { answers, forPlatform, postProblem, similarText } from "./features/clips/clipPosts.js";
 import { fitsDescription, queueDestinations, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
@@ -117,4 +118,29 @@ test("only the same publishing consent reuses a retry key, with no text or accou
   assert.notEqual(requests[1].idempotency_key, requests[2].idempotency_key);
   assert.notEqual(requests[2].idempotency_key, requests[3].idempotency_key);
   assert.equal(requests[3].publishing, undefined);
+});
+
+test("a clip is offered for posting only when the shown version is ready and Instagram takes it", () => {
+  assert.equal(postProblem({ state: "ready" }), null);
+  assert.match(postProblem({ state: "running" }), /still being made/u);
+  assert.match(postProblem({ state: "unscheduled" }), /no MP4 yet/u);
+  assert.match(postProblem({ state: "ready", problem: "too_short" }), /at least 3 seconds/u);
+});
+
+test("earlier posts of the same moment are named, and every answer that changes something asks first", () => {
+  const post = { sequence: 7, clip_number: 2, at: "2026-12-31T06:30:00Z" }, format = () => "31 Dec, 12:00";
+  assert.equal(similarText({ ...post, state: "published" }, format), "Posted 31 Dec, 12:00 IST (#7, clip 2)");
+  assert.match(similarText({ ...post, state: "unclear" }, format), /no clear answer/u);
+  assert.deepEqual(Object.keys(answers).filter(key => !answers[key].confirm), ["check"]);
+  const check = { state: "ready", media_asset_id: "a".repeat(32), similar_version: "b".repeat(64),
+    similar: [{ ...post, state: "scheduled" }], next_slot: post.at };
+  assert.equal(checked("ClipPostCheck", check), check);
+  assert.throws(() => checked("ClipPostCheck", { ...check, similar: [{ ...post, state: "gone" }] }));
+});
+
+test("Queue questions name the place the post goes to", () => {
+  const text = answers.missing.confirm + " " + answers.posted.label;
+  assert.equal(forPlatform(text, "instagram"), text);
+  assert.equal(forPlatform("Instagram gave no clear answer. The next Reels wait for this Reel.", "youtube"),
+    "YouTube gave no clear answer. The next Shorts wait for this Short.");
 });

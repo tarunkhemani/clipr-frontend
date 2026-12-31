@@ -5,6 +5,9 @@ export const resultMessage = job => (job.message || "")
   .replace(/\b(\d+) clips ready\./gu, (_, count) => count + (count === "1" ? " clip created." : " clips created."))
   .replace(/\b(\d+) clips failed\./gu, (_, count) => count + (count === "1" ? " clip failed." : " clips failed."));
 
+/** What there is to say besides the number of clips, which the results page already has in its heading. */
+export const clipShortfall = job => resultMessage(job).replace(/^\d+ clips? created\.\s*/u, "");
+
 export const displayTime = value => value
   ? new Date(value).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" })
   : "";
@@ -14,9 +17,21 @@ export const money = (microunits, currency) => currency + " " +
 
 const capacityLabels = { render: "video rendering", provider: "a provider slot", import: "media import", cache: "saved media preparation" };
 
+// The service whose limit is used up. It either names the time of the reset, or Clipr asks again now and then.
+export const limitedService = job => job.chatgpt_wait ? "ChatGPT" : job.groq_wait ? "Groq" : "";
+export const retryLabel = job => {
+  const wait = job.chatgpt_wait || job.groq_wait;
+  return wait === "reset" ? "Continues" : wait ? "Asks again" : "Retry scheduled for";
+};
+
+const limits = { provider_usage_limit: "ChatGPT", transcription_limit: "Groq" };
+const limitReached = stage => limits[stage.attempts.at(-1)?.error?.code];
+
 export function processingTitle(job) {
   if (job.cancel_requested_at) return "STOPPING";
+  if (limitedService(job)) return "WAITING FOR " + limitedService(job).toUpperCase();
   if (job.retry_at) return "RETRY SCHEDULED";
+  if (job.waiting_for === "storage") return "WAITING FOR SPACE";
   if (job.waiting_for) return "WAITING FOR CAPACITY";
   return job.status === "pending" ? "QUEUED" : "WORKING ON IT";
 }
@@ -32,6 +47,7 @@ export function stageStatus(stage, record, job) {
     }
     return { label: "Partial result", tone: "attention", marker: "!" };
   }
+  if (stage.state === "waiting_retry" && limitReached(stage)) return { label: "Waiting for " + limitReached(stage), tone: "attention", marker: "…" };
   if (stage.state === "waiting_retry") return { label: "Retry scheduled", tone: "attention", marker: "↻" };
   if (stage.state === "running") {
     if (record.cancel_requested_at) return { label: "Stopping", tone: "attention", marker: "…" };

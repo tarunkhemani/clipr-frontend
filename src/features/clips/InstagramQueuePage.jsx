@@ -5,6 +5,7 @@ import { newProjectHref, projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { formatSlot } from "./publishing.js";
 import { NumberedCaptions, ReelCaptionFields } from "./Publishing.jsx";
+import { answers, forPlatform, similarText } from "./clipPosts.js";
 import { instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
 import "./publishing.css";
 
@@ -39,6 +40,20 @@ const reasons = {
   quota_exhausted: "YouTube’s upload limit is reached. Clipr will try again later.",
   upload_unconfirmed: "The YouTube upload could not be confirmed. Check YouTube Studio before posting it again.",
   no_candidates: "Clipr found no eligible clips.",
+  unconfirmed_publication: "Instagram gave no clear answer, so Clipr does not know whether this Reel is public. The next Reels wait.",
+  reel_unconfirmed: "Instagram’s answer did not match this Reel. The next Reels wait.",
+  missing_operation: "Clipr stopped while it was posting this Reel. The next Reels wait.",
+  processing_timeout: "Instagram took too long with this Reel. The next Reels wait.",
+  provider_reference_mismatch: "Instagram’s answer did not match this Reel. The next Reels wait.",
+  container_unconfirmed: "Instagram did not confirm the private upload. Nothing is public. The next Reels wait.",
+  invalid_reel: "Instagram does not accept this file. Nothing is public. The next Reels wait.",
+  reel_not_accepted: "Instagram does not accept a clip like this.",
+  already_posted: "Instagram says that the first try is already public, so Clipr did not post it again.",
+  not_published: "Instagram says that this Reel was never posted. Its private upload has expired.",
+  owner_confirmed: "You confirmed that this Reel is on Instagram.",
+  owner_not_posted: "You said that this Reel is not on Instagram.",
+  retry_limit: "Instagram could not be reached after several tries. This Reel was left out.",
+  provider_rejected: "Instagram refused this Reel.",
 };
 const stateLabel = value => stateLabels[value] || humanize(value);
 const humanize = value => value.replaceAll("_", " ").replace(/^./u, char => char.toUpperCase());
@@ -50,11 +65,15 @@ function Reel({ item, mutate }) {
   const [text, setText] = useState(""), [blank, setBlank] = useState(false), [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [editVersion, setEditVersion] = useState(null);
+  const [question, setQuestion] = useState(null);
   const youtube = item.platform === "youtube";
+  const say = text => forPlatform(text, item.platform);
   const permalink = youtube ? shortLink(item.link) : reelPermalink(item.link);
+  const answer = action => mutate.send(`/reels/${item.id}/answer`, { action, version: item.version, confirmed: action !== "check" })
+    .then(sent => { if (sent) setQuestion(null); });
   return <li className="queue-reel">
     <div className="pub-row"><strong>Clip {item.clip_number} · {youtube ? "YouTube Short" : "Instagram Reel"}</strong>
-      <span>{item.in_flight ? "Publishing request in flight" : stateLabel(item.state)}</span></div>
+      <span>{item.in_flight && item.state !== "needs_review" ? "Publishing request in flight" : stateLabel(item.state)}</span></div>
     <dl className="queue-times">
       <div><dt>Planned</dt><dd>{time(item.scheduled_at)}</dd></div>
       <div><dt>Published</dt><dd>{time(item.published_at)}</dd></div>
@@ -62,7 +81,22 @@ function Reel({ item, mutate }) {
         <div><dt>Private copy expires</dt><dd>{time(item.retain_until)}</dd></div>}
       {item.next_attempt && item.state === "retrying" && <div><dt>Next attempt</dt><dd>{time(item.next_attempt)}</dd></div>}
     </dl>
-    {item.reason && <p className="pub-reason">{why(item.reason)}</p>}
+    {item.reason && <p className="pub-reason">{say(why(item.reason))}</p>}
+    {item.actions?.length > 0 && <div className="queue-question">
+      {item.actions.includes("posted") && <p>{youtube ? "Look at your channel in YouTube Studio. Is this Short there with the right visibility?"
+        : "Look at your Instagram profile. Is this Reel there?"}</p>}
+      {question && item.actions.includes(question) ? <>
+        <p>{say(answers[question].confirm)}</p>
+        <div className="pub-actions">
+          <button type="button" className="project-button" disabled={mutate.busy} onClick={() => answer(question)}>Confirm: {say(answers[question].label)}</button>
+          <button type="button" className="project-button subtle" disabled={mutate.busy} onClick={() => setQuestion(null)}>Go back</button>
+        </div></>
+        : <div className="pub-actions">{["posted", "missing", "repost", "check", "cancel"].filter(action => item.actions.includes(action)).map(action =>
+          <button key={action} type="button" className="project-button subtle" disabled={mutate.busy}
+            onClick={() => answers[action].confirm ? setQuestion(action) : answer(action)}>{say(answers[action].label)}</button>)}</div>}
+    </div>}
+    {item.repeats?.length > 0 && <div className="pub-reason queue-repeat">The same moment is also in another post:
+      <ul>{item.repeats.map(post => <li key={post.sequence + ":" + post.clip_number}>{say(similarText(post, formatSlot))}</li>)}</ul></div>}
     {youtube ? <><p><strong>{item.metadata.text.title}</strong> · {humanize(item.metadata.visibility)}</p>
       <p className="queue-caption">{item.metadata.text.description || "No description"}</p></>
       : <p className="queue-caption">{item.metadata.without_caption ? "No caption" : item.metadata.reel_caption}</p>}
@@ -110,7 +144,7 @@ function AttachOriginal({ mutate }) {
 }
 
 function Entry({ entry, refresh }) {
-  const { receipt, position, processing_state, stage, processing_reason, reels, reel_state, reel_actions, holds } = entry;
+  const { clip, receipt, position, processing_state, stage, processing_reason, reels, reel_state, reel_actions, holds } = entry;
   const { sequence, project_id, job_id, video_id } = receipt;
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [confirm, setConfirm] = useState(null);
   const locked = useRef(false);
@@ -136,25 +170,26 @@ function Entry({ entry, refresh }) {
     busy,
   };
   const published = reels.filter(reel => reel.state === "published").length;
-  const next = reels.filter(reel => !["published", "failed", "cancelled"].includes(reel.state))
+  const next = reels.filter(reel => !["published", "failed", "cancelled", "needs_review"].includes(reel.state))
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
   const waiting = ["waiting", "waiting_storage", "waiting_capacity", "needs_original"].includes(receipt.state);
   return <article className="queue-entry" aria-labelledby={`queue-link-${sequence}`}>
     <header className="queue-entry-header">
-      <h2 id={`queue-link-${sequence}`}>Link #{sequence}</h2>
-      <a className="project-back" href={`https://www.youtube.com/watch?v=${encodeURIComponent(video_id)}`}
-        rel="noreferrer" target="_blank">{video_id} ↗</a>
-      <RouteLink className="project-back" href={projectHref(project_id, job_id ? { jobId: job_id } : { draftView: true })}>
+      <h2 id={`queue-link-${sequence}`}>{clip ? "Clip" : "Link"} #{sequence}</h2>
+      {clip ? <span className="queue-clip-title">{clip.title}</span>
+        : <a className="project-back" href={`https://www.youtube.com/watch?v=${encodeURIComponent(video_id)}`}
+          rel="noreferrer" target="_blank">{video_id} ↗</a>}
+      <RouteLink className="project-back" href={projectHref(project_id, clip ? { jobId: clip.source_job_id } : job_id ? { jobId: job_id } : { draftView: true })}>
         {job_id ? "Open clips" : "Open project"}
       </RouteLink>
     </header>
     <div className="queue-tracks">
       <section>
-        <h3>Clip processing</h3>
-        <p className="queue-status">{stateLabel(processing_state)}</p>
+        <h3>{clip ? "Copy for Instagram" : "Clip processing"}</h3>
+        <p className="queue-status">{clip && processing_state === "completed" ? "Ready" : stateLabel(processing_state)}</p>
         {position != null && <p>Position {position} in the processing queue</p>}
         {stage && ["running", "stopping", "failed"].includes(processing_state) && <p>{stageLabels[stage] || humanize(stage)}</p>}
-        <p>Up to {entry.max_clips} {entry.max_clips === 1 ? "clip" : "clips"} · Subtitles {entry.subtitles ? "on" : "off"}</p>
+        {clip ? <p>Clip {clip.clip_number}, posted by you after it was finished</p> : <p>Up to {entry.max_clips} {entry.max_clips === 1 ? "clip" : "clips"} · Subtitles {entry.subtitles ? "on" : "off"}</p>}
         {processing_reason && <p className="pub-reason">{why(processing_reason)}</p>}
         {receipt.state === "needs_original" && entry.account_connected && <AttachOriginal mutate={ownerActions} />}
         {waiting && <button className="project-button subtle" type="button" disabled={busy}
@@ -167,7 +202,7 @@ function Entry({ entry, refresh }) {
         {!entry.account_connected && <p className="pub-reason">Reconnect the original account.
           {receipt.consent.account && <>{" "}<a className="project-back" href="/api/v1/publishing/instagram/setup">Instagram setup</a></>}
           {receipt.consent.youtube && <>{" "}<a className="project-back" href="/api/v1/publishing/youtube/setup">YouTube setup</a></>}</p>}
-        <details><summary>{Array.isArray(receipt.consent.metadata) ? "Approved clip captions" : "Approved link caption"}</summary>
+        <details><summary>{Array.isArray(receipt.consent.metadata) ? "Approved clip captions" : clip ? "Approved caption" : "Approved link caption"}</summary>
           {Array.isArray(receipt.consent.metadata)
             ? <NumberedCaptions captions={receipt.consent.metadata} />
             : <p className="queue-caption">{receipt.consent.metadata.without_caption ? "No caption" : receipt.consent.metadata.reel_caption}</p>}
@@ -185,7 +220,7 @@ function Entry({ entry, refresh }) {
     </div>
     {confirm && <div className="project-notice">
       <p>{confirm === "link" ? "Cancel this waiting link and its future posts?"
-        : "Cancel pending posts for this link? Clip processing can continue. Published posts stay up. Requests in flight may still publish."}</p>
+        : `Cancel pending posts for this ${clip ? "clip" : "link"}? Clip processing can continue. Published posts stay up. Requests in flight may still publish.`}</p>
       <div className="pub-actions">
         <button className="project-button" type="button" disabled={busy} onClick={() => confirm === "link"
           ? ownerActions.send("", undefined, "DELETE") : ownerActions.send("/reels", { action: "cancel" })}>Confirm cancellation</button>
@@ -219,7 +254,7 @@ function QueueList({ before, showBefore, publicPosting }) {
     {error && <p role="alert">{error}</p>}
     {!renewal && data && (data.length ? <div className="queue-entries">{data.map(entry =>
       <Entry key={entry.receipt.sequence} entry={entry} refresh={refresh} />)}</div>
-      : <p>{before ? "No older links." : "No links queued yet."}</p>)}
+      : <p>{before ? "No older links." : "Nothing is queued yet."}</p>)}
     <div className="pub-actions">
       {before && <button type="button" className="project-button subtle" onClick={() => showBefore(null)}>Latest links</button>}
       {!renewal && data?.length === 100 && <button type="button" className="project-button subtle"

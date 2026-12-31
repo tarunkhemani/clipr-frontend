@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { fitsDescription, instagramApi, ownerRead, queueDestinations, reelCaption } from "./instagramQueue.js";
@@ -247,22 +248,28 @@ export function usePublishingStatus(jobId) {
   useEffect(() => {
     if (!jobId) return;
     const version = ++generation.current;
-    let timeout;
+    let timeout, failures = 0;
     async function load() {
+      clearTimeout(timeout);
       try {
         const data = await publishingApi("jobs/" + jobId);
         if (version !== generation.current) return;
+        failures = 0;
         setError("");
         setStatus({ ...data, jobId });
         if (data.active && (data.pending || data.deliveries.some(item => !["published", "failed", "cancelled"].includes(item.state)))) {
           timeout = setTimeout(load, 5000);
         }
       } catch (issue) {
-        if (version === generation.current) setError(issue.message);
+        if (version !== generation.current) return;
+        setError(issue.message);
+        failures += 1;
+        if (worthRetrying(issue)) timeout = setTimeout(load, retryDelay(failures));
       }
     }
+    const stop = onReturn(() => { if (failures) load(); });
     load();
-    return () => { generation.current++; clearTimeout(timeout); };
+    return () => { stop(); generation.current++; clearTimeout(timeout); };
   }, [jobId, reload]);
   return { data: status?.jobId === jobId ? status : null, error, refresh };
 }

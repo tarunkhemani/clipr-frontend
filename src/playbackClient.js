@@ -1,8 +1,8 @@
 import { createProjectClient } from "./projectClient.js";
-import schema from "./contracts/schema.js";
 import { outputTimeUs } from "./playbackTiming.js";
 
 const mediaReadTimeoutMs = 30000;
+export const DEFAULT_EXECUTION_SECONDS = 1800; // As in LocalLimits.
 
 export function validatePlayback(manifest, { jobId, projectId, revision, assetId }, recipeHash) {
   if (manifest.job_id !== jobId || manifest.project_id !== projectId || manifest.revision !== revision || manifest.output_asset_id !== assetId ||
@@ -75,7 +75,7 @@ export function createPlaybackClient({ projectClient = createProjectClient() } =
   return {
     async timeoutForPreview(manifest, signal) {
       if (manifest.clean_asset_id) return mediaReadTimeoutMs;
-      let seconds = schema.$defs.LocalLimits.properties.execution_timeout_seconds.default;
+      let seconds = DEFAULT_EXECUTION_SECONDS;
       try {
         const limits = await projectClient.limits(AbortSignal.any([signal, AbortSignal.timeout(5000)]));
         seconds = limits.execution_timeout_seconds ?? seconds;

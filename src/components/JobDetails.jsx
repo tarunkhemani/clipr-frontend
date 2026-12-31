@@ -7,12 +7,14 @@ function ReadFailure({ error, label, loading, refresh }) {
     <button className="job-button" disabled={loading} onClick={refresh}>Retry {label}</button></div>;
 }
 
-export function JobDetails({ job, details, detailsClient, steps }) {
+export function JobDetails({ job, details, detailsClient, steps, closed = false }) {
   if (!job) return null;
   const { record, events, usage, loading, recordError, eventsError, usageError, moreEvents } = details;
   const summary = usage ? usageSummary(usage) : null;
-  return <section className="job-details" aria-label="Saved processing details" aria-busy={loading}>
-    <div className="job-details-heading"><h2>Processing steps</h2><span className="job-revision">Revision {job.revision}</span></div>
+  const heading = <><h2>Processing steps</h2><span className="job-revision">Revision {job.revision}</span></>;
+  const Box = closed ? "details" : "section";
+  return <Box className="job-details" aria-label="Saved processing details" aria-busy={loading}>
+    {closed ? <summary>{heading}</summary> : <div className="job-details-heading">{heading}</div>}
     {loading && !record && <p className="job-muted" role="status">Loading saved steps and history…</p>}
     <ReadFailure error={recordError} label="step details" loading={loading} refresh={detailsClient.refresh} />
     {record && <ol className="job-stages">
@@ -69,5 +71,5 @@ export function JobDetails({ job, details, detailsClient, steps }) {
       {!usage && !usageError && <p className="job-muted">{loading ? "Loading provider usage…" : "Provider usage is not loaded."}</p>}
       <button className="job-button" disabled={loading} onClick={detailsClient.refresh}>{loading ? "Refreshing details…" : "Refresh provider usage"}</button>
     </details>
-  </section>;
+  </Box>;
 }

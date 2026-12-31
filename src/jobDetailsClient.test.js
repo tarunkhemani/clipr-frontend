@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createJobDetailsClient } from "./jobDetailsClient.js";
-import { stageStatus, processingTitle, usageSummary } from "./jobPresentation.js";
+import { stageStatus, processingTitle, retryLabel, usageSummary } from "./jobPresentation.js";
 
 const jobId = "a".repeat(32), projectId = "b".repeat(32), assetId = "c".repeat(32);
 const saved = (overrides = {}) => ({ schema_version: 1, id: jobId, project_id: projectId, revision: 2,
@@ -202,7 +202,14 @@ test("partial, waiting, stopping and incomplete price states stay explicit", () 
   assert.equal(stageStatus({ state: "completed" }, {}).label, "Complete · saved");
   assert.equal(processingTitle({ status: "pending" }), "QUEUED");
   assert.equal(processingTitle({ status: "processing", waiting_for: "render" }), "WAITING FOR CAPACITY");
+  assert.equal(processingTitle({ status: "pending", waiting_for: "storage" }), "WAITING FOR SPACE");
   assert.equal(processingTitle({ retry_at: "2026-11-22T07:01:00Z" }), "RETRY SCHEDULED");
+  assert.equal(processingTitle({ retry_at: "2026-11-22T07:01:00Z", chatgpt_wait: "check" }), "WAITING FOR CHATGPT");
+  assert.equal(processingTitle({ retry_at: "2026-11-22T07:01:00Z", groq_wait: "reset" }), "WAITING FOR GROQ");
+  assert.deepEqual([{ groq_wait: "reset" }, { groq_wait: "check" }].map(retryLabel), ["Continues", "Asks again"]);
+  assert.deepEqual([{}, { chatgpt_wait: "reset" }, { chatgpt_wait: "check" }].map(retryLabel), ["Retry scheduled for", "Continues", "Asks again"]);
+  const waiting = code => stageStatus({ name: "selection", state: "waiting_retry", artifact_ids: [], attempts: [{ error: { code } }] }, {}).label;
+  assert.deepEqual(["provider_usage_limit", "transcription_limit", "provider_connection"].map(waiting), ["Waiting for ChatGPT", "Waiting for Groq", "Retry scheduled"]);
   assert.equal(processingTitle({ cancel_requested_at: "2026-11-22T07:01:00Z" }), "STOPPING");
   const summary = usageSummary(usage({ held_cost_microunits: 100, calls: [{ outcome: "unknown" }, { outcome: "pending" }] }));
   assert.equal(summary.complete, false);

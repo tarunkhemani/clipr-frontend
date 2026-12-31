@@ -28,3 +28,6 @@
 .clip-export-entry progress { display: block; width: min(100%, 280px); margin: 8px 0 12px; accent-color: var(--framing-active); }
 .clip-export-files a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; color: var(--framing-active); }
 .clip-export-files a:focus-visible { outline: 2px solid var(--framing-active); outline-offset: 2px; }
+.review-kept { margin: 16px 0; padding: 12px 14px; border: 1px solid var(--framing-rule); border-left: 2px solid var(--framing-active); border-radius: 4px; overflow-wrap: anywhere; }
+.review-kept p { margin: 0 0 8px; }
+.review-kept ul { margin: 0 0 10px; padding-left: 20px; }

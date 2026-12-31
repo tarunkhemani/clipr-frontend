@@ -1,3 +1,4 @@
+import { mayLeave } from "../../leaving.js";
 import { navigateProject } from "../../projectRoutes.js";
 
 export function RouteLink({ href, children, onClick, ...props }) {
@@ -5,7 +6,7 @@ export function RouteLink({ href, children, onClick, ...props }) {
     onClick?.(event);
     if (!event.defaultPrevented && event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
-      navigateProject(href);
+      if (mayLeave()) navigateProject(href);
     }
   }}>{children}</a>;
 }

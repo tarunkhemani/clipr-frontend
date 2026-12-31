@@ -1104,6 +1104,23 @@ export default {
           "description": "What the video is and who is in it, in the owner's words.",
           "title": "About"
         },
+        "spoken_language": {
+          "anyOf": [
+            {
+              "enum": [
+                "en",
+                "hi-en"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is spoken: only English, or Hindi with or without English. Without it each part is recognized by itself.",
+          "title": "Spoken Language"
+        },
         "min_duration_seconds": {
           "anyOf": [
             {
@@ -1431,6 +1448,123 @@ export default {
         "expected_revision"
       ],
       "title": "ClipOutputOptions",
+      "type": "object"
+    },
+    "ClipPostCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "ready",
+            "unscheduled",
+            "queued",
+            "running",
+            "failed",
+            "partial",
+            "cancelled"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "enum": [
+                "too_short",
+                "too_long",
+                "no_sound",
+                "expired"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "media_asset_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Media Asset Id",
+          "type": "string"
+        },
+        "similar": {
+          "items": {
+            "$ref": "#/$defs/SimilarPost"
+          },
+          "title": "Similar",
+          "type": "array"
+        },
+        "similar_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Similar Version",
+          "type": "string"
+        },
+        "next_slot": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Slot"
+        }
+      },
+      "required": [
+        "state",
+        "media_asset_id",
+        "similar",
+        "similar_version"
+      ],
+      "title": "ClipPostCheck",
+      "type": "object"
+    },
+    "ClipPostRequest": {
+      "additionalProperties": false,
+      "properties": {
+        "media_asset_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Media Asset Id",
+          "type": "string"
+        },
+        "client_id": {
+          "default": "local",
+          "pattern": "^[A-Za-z0-9._:-]{1,128}$",
+          "title": "Client Id",
+          "type": "string"
+        },
+        "idempotency_key": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Idempotency Key",
+          "type": "string"
+        },
+        "consent": {
+          "$ref": "#/$defs/InstagramConsent"
+        },
+        "similar_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Similar Version",
+          "type": "string"
+        },
+        "repeat_confirmed": {
+          "default": false,
+          "title": "Repeat Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "media_asset_id",
+        "idempotency_key",
+        "consent",
+        "similar_version"
+      ],
+      "title": "ClipPostRequest",
       "type": "object"
     },
     "ClipReview": {
@@ -3759,6 +3893,17 @@ export default {
           "title": "Holds",
           "type": "array"
         },
+        "clip": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PostedClip"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "reels": {
           "items": {
             "$ref": "#/$defs/ReelStatus"
@@ -5197,6 +5342,31 @@ export default {
       "title": "PlaybackThumbnail",
       "type": "object"
     },
+    "PostedClip": {
+      "additionalProperties": false,
+      "description": "The finished clip behind an entry that is not a link.",
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "clip_number": {
+          "title": "Clip Number",
+          "type": "integer"
+        },
+        "source_job_id": {
+          "title": "Source Job Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "clip_number",
+        "source_job_id"
+      ],
+      "title": "PostedClip",
+      "type": "object"
+    },
     "PreviewRequest": {
       "additionalProperties": false,
       "properties": {
@@ -5416,7 +5586,10 @@ export default {
         "selection_mode": {
           "anyOf": [
             {
-              "const": "new_style",
+              "enum": [
+                "new_style",
+                "transcribe_again"
+              ],
               "type": "string"
             },
             {
@@ -5424,7 +5597,7 @@ export default {
             }
           ],
           "default": null,
-          "description": "Run fresh clip selection with the retained source and analysis from source_job_id.",
+          "description": "Run fresh clip selection with the retained source and analysis from source_job_id, or with the retained source and a new transcript.",
           "title": "Selection Mode"
         },
         "replacement_asset_id": {
@@ -5545,6 +5718,127 @@ export default {
         }
       },
       "title": "ProjectSettings",
+      "type": "object"
+    },
+    "ProjectSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "name": {
+          "maxLength": 10000,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "kind": {
+          "default": "clips",
+          "enum": [
+            "clips",
+            "story",
+            "template"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "content_profile": {
+          "default": "general",
+          "enum": [
+            "dialogue",
+            "cricket",
+            "general"
+          ],
+          "title": "Content Profile",
+          "type": "string"
+        },
+        "language": {
+          "default": "en",
+          "maxLength": 35,
+          "minLength": 2,
+          "title": "Language",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "current_revision": {
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "title": "Current Revision",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "archived": {
+          "default": false,
+          "title": "Archived",
+          "type": "boolean"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "video_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Video Url"
+        },
+        "job_state": {
+          "anyOf": [
+            {
+              "enum": [
+                "queued",
+                "running",
+                "completed",
+                "partial",
+                "failed",
+                "cancelled"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Job State"
+        },
+        "clips": {
+          "default": 0,
+          "title": "Clips",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "id",
+        "current_revision",
+        "created_at",
+        "updated_at",
+        "title"
+      ],
+      "title": "ProjectSummary",
       "type": "object"
     },
     "ProjectUpdate": {
@@ -6112,6 +6406,38 @@ export default {
       "title": "Rational",
       "type": "object"
     },
+    "ReelAnswer": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Version",
+          "type": "string"
+        },
+        "action": {
+          "enum": [
+            "cancel",
+            "check",
+            "posted",
+            "missing",
+            "repost"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "confirmed": {
+          "title": "Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "action",
+        "confirmed"
+      ],
+      "title": "ReelAnswer",
+      "type": "object"
+    },
     "ReelCaptionChange": {
       "additionalProperties": false,
       "properties": {
@@ -6270,6 +6596,29 @@ export default {
         "editable": {
           "title": "Editable",
           "type": "boolean"
+        },
+        "repeats": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SimilarPost"
+          },
+          "title": "Repeats",
+          "type": "array"
+        },
+        "actions": {
+          "default": [],
+          "items": {
+            "enum": [
+              "cancel",
+              "check",
+              "posted",
+              "missing",
+              "repost"
+            ],
+            "type": "string"
+          },
+          "title": "Actions",
+          "type": "array"
         }
       },
       "required": [
@@ -7042,6 +7391,62 @@ export default {
         "timeline"
       ],
       "title": "SequenceItem",
+      "type": "object"
+    },
+    "SimilarPost": {
+      "additionalProperties": false,
+      "description": "An earlier or waiting post that shows the same moment of the same video.",
+      "properties": {
+        "sequence": {
+          "title": "Sequence",
+          "type": "integer"
+        },
+        "clip_number": {
+          "title": "Clip Number",
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "making",
+            "scheduled",
+            "published",
+            "unclear"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "At"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link"
+        }
+      },
+      "required": [
+        "sequence",
+        "clip_number",
+        "state"
+      ],
+      "title": "SimilarPost",
       "type": "object"
     },
     "SimulationConsent": {
@@ -7914,6 +8319,11 @@ export default {
         "instagram_public_posting": {
           "default": false,
           "title": "Instagram Public Posting",
+          "type": "boolean"
+        },
+        "post_finished_clips": {
+          "default": false,
+          "title": "Post Finished Clips",
           "type": "boolean"
         },
         "projects": {

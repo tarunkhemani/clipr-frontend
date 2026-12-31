@@ -1,5 +1,6 @@
-export function DraftStatus({ workspace }) {
+export function DraftStatus({ workspace, quiet = false }) {
   const { client, loading, saving, dirty, error, conflict, recovered } = workspace;
+  if (quiet && !saving && !error && !conflict && !dirty && !recovered) return null; // Next to finished clips, "All changes saved" is only in the way.
   return <div className="project-save-status">
     <span role="status">{loading ? "Loading draft…" : conflict ? "Review newer edits" : saving ? "Saving changes…" : error ? "Changes need attention" : dirty ? "Unsaved changes" : "All changes saved"}</span>
     {recovered && !conflict && <span className="project-muted">Recovered input from this tab</span>}

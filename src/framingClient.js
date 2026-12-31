@@ -174,3 +174,14 @@ export function createFramingClient({ api = createProjectClient(), storage = bro
     },
   };
 }
+
+// Which choices about people work in a shot, and why not. Clips from before people were saved have none.
+export function framingChoices(workspace, item, mode) {
+  const count = workspace.subjects.filter(subject => subject.item_id === item.id).length;
+  const halves = Boolean(workspace.automatic_sequence.items.find(entry => entry.id === item.id)?.panels?.length);
+  const both = count > 1 || halves || mode === "both", subject = count > 0 || mode === "subject";
+  const note = count ? "Press a numbered face in the original to follow that person." : both && subject ? ""
+    : workspace.subjects.length ? "Clipr saved no people for this shot. Use a manual crop to choose what it shows."
+      : "Clipr saved no people for this clip. Use a manual crop to choose what each shot shows.";
+  return { both, subject, note };
+}

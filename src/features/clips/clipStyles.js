@@ -8,6 +8,12 @@ export const clipStyles = {
   custom: ["Custom", "Describe what to look for, such as practical advice for first-time creators."],
 };
 
+export const spokenLanguages = {
+  "": "Find out automatically",
+  en: "English only",
+  "hi-en": "Hindi, or Hindi with English",
+};
+
 export function matchesClipSource(draft, source) {
   if (!source) return false;
   if (draft.source_asset_id) return draft.file_mode === "automatic" && draft.source_asset_id === source.source_asset_id;

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { createPlaybackClient } from "../playbackClient.js";
 import { activeGroupIndex, activeWordIds, captionVtt, formatTime, secondsToUs, sequenceTimeUs, sourceClocks } from "../playbackTiming.js";
 import { boundedRead } from "../readClient.js";
@@ -77,7 +78,9 @@ function Thumbnails({ manifest, client, onSeek }) {
   </div>;
 }
 
-export function PlaybackReview({ media, jobId, projectId, revision, title, onExactError, onOpenFraming, position }) {
+/** With `tools`, the page has its own closed "Details" for everything but the video: { slot: its element, open: whether it was opened }. */
+export function PlaybackReview({ media, jobId, projectId, revision, title, onExactError, onOpenFraming, position, tools }) {
+  const wanted = !tools || tools.open;
   const [info, setInfo] = useState({ loading: true }), [version, setVersion] = useState(0);
   const [preview, setPreview] = useState({}), [mode, setMode] = useState("exact");
   const [timeUs, setTimeUs] = useState(0), [ready, setReady] = useState(false), [previewCaptions, setCaptionsOn] = useState(null);
@@ -100,12 +103,13 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
   useEffect(() => {
     mounted.current = true;
     const controller = new AbortController();
+    if (!wanted) return () => { mounted.current = false; };
     setInfo(current => ({ ...current, loading: true, error: "" }));
     boundedRead(signal => client.current.read(identity, signal), controller, 30000, "Loading the transcript timed out. Retry to reconnect.")
       .then(value => { if (!controller.signal.aborted) setInfo({ manifest: value, loading: false }); })
       .catch(error => { if (mounted.current && error.name !== "AbortError") setInfo(current => ({ ...current, loading: false, error: error.message, code: error.code })); });
     return () => { mounted.current = false; controller.abort(); request.current?.abort(); request.current = null; };
-  }, [jobId, projectId, revision, media.assetId, version]);
+  }, [jobId, projectId, revision, media.assetId, version, wanted]);
 
   useEffect(() => {
     if (mode !== "interactive" || !manifest?.captions || manifest.captioned_asset_id) { setTrackUrl(""); return; }
@@ -239,7 +243,7 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
   }
   const clocks = manifest ? sourceClocks(manifest, timeUs) : [];
   const rate = manifest?.sequence.frame_rate, stepUs = rate ? Math.max(1, Math.round(1_000_000 * rate.denominator / rate.numerator)) : 1000;
-  return <div className="player-review" data-playback-mode={mode} data-playback-revision={revision}>
+  const modes = <>
     <div className="player-modes" role="group" aria-label="Preview mode">
       <button aria-pressed={mode === "exact"} onClick={() => { modeIntent.current += 1; if (mode !== "exact") { keepPosition(); setMode("exact"); } }}>Exact output</button>
       <button aria-pressed={mode === "interactive"} disabled={!manifest || preview.busy || info.loading}
@@ -250,12 +254,14 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
       Exact output plays the full-resolution MP4. {manifest?.captions ?
         "Open Interactive preview to compare captions and seek by thumbnail." : "Open Interactive preview to seek by thumbnail."}
     </> : manifest?.captions ? "Select a thumbnail or a timed phrase to jump to that moment." : "Select a thumbnail to jump to that moment."}</p>
-    <div className="player-screen">
+  </>;
+  const screen = <div className="player-screen">
       <video ref={video} key={url} src={url} controls playsInline preload="metadata" aria-label={title} onError={playbackError}>
         {trackUrl && mode === "interactive" && !preview.captionedUrl && <track ref={track} src={trackUrl} kind="captions" label="Synchronized captions"
           default={captionsOn} onLoad={applyCaptions} />}
       </video>
-    </div>
+    </div>;
+  const controls = <>
     {mode === "interactive" && manifest?.captions && <div className="player-caption-choice">
       <label htmlFor={captionId}><input id={captionId} type="checkbox" checked={captionsOn}
         onChange={event => {
@@ -290,5 +296,9 @@ export function PlaybackReview({ media, jobId, projectId, revision, title, onExa
       const instant = sequenceTimeUs(manifest, secondsToUs(video.current?.currentTime || 0, durationUs));
       video.current?.pause(); onOpenFraming(Math.min(manifest.sequence.duration_us - 1, instant));
     }}>Correct framing</button></div>}
+  </>;
+  return <div className="player-review" data-playback-mode={mode} data-playback-revision={revision}>
+    {!tools && modes}{screen}{!tools && controls}
+    {tools?.slot && wanted && createPortal(<div className="player-review">{modes}{controls}</div>, tools.slot)}
   </div>;
 }

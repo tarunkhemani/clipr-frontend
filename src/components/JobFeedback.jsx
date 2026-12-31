@@ -1,7 +1,7 @@
 import { displayTime, resultMessage } from "../jobPresentation.js";
 
 export function JobFeedback({ job, error, canRecover, submitting, pollError, pollIssue, checkingStatus, lastCheckedAt,
-  cancelError, cancelling, retryError, retrying, retryUnconfirmed, client, onReset }) {
+  cancelError, cancelling, clipsShown = false, retryError, retrying, retryUnconfirmed, client, onReset }) {
   return <>
     {job && ["pending", "processing"].includes(job.status) && <div className="job-actions">
       <button className="job-button" disabled={submitting || cancelling || Boolean(job.cancel_requested_at)} onClick={() => client.cancel()}>
@@ -14,6 +14,10 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
         {retrying ? "REQUESTING RETRY…" : job.status === "partial" ? "RETRY REMAINING CLIPS" : "RETRY FAILED STEP"}
       </button>
       <span className="job-muted">Completed steps will be reused.</span>
+    </div>}
+    {job?.retry_expired && <div className="job-actions">
+      <button className="job-button" onClick={onReset}>START A NEW JOB</button>
+      <span className="job-muted">This job’s time has run out, so it cannot be retried. Your input is saved{job.status === "partial" ? " and the finished clips stay here" : ""}.</span>
     </div>}
     {retryError && <div role="alert" className="job-notice">
       <p>{retryError}</p>
@@ -29,6 +33,7 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
     {job && pollError && <div role="alert" className="job-notice">
       <strong>{pollIssue?.status === 404 ? "Saved job not found" : pollIssue?.status === 429 ? "Status check delayed" : "Connection interrupted"}</strong>
       <p>{pollError}</p><p>Showing the last confirmed progress{lastCheckedAt ? " from " + displayTime(lastCheckedAt) : ""}. Your saved input and results are kept.</p>
+      {pollIssue?.retrying && <p>Clipr keeps trying by itself.</p>}
       <div className="job-actions">
         <button className="job-button" disabled={checkingStatus || submitting} onClick={() => client.retryPoll()}>
           {checkingStatus ? "CHECKING STATUS…" : "CHECK STATUS AGAIN"}
@@ -36,7 +41,7 @@ export function JobFeedback({ job, error, canRecover, submitting, pollError, pol
         <button className="job-button" onClick={onReset}>RETURN TO SAVED INPUT</button>
       </div>
     </div>}
-    {job?.status === "partial" && <div className="job-notice" role="status">
+    {job?.status === "partial" && !clipsShown && <div className="job-notice" role="status">
       <strong>PARTIAL RESULTS</strong><p>{resultMessage(job)}</p>
       <p>Review the created outputs and any failed items below.</p>
       <button className="job-button" onClick={onReset}>RETURN TO SAVED INPUT</button>

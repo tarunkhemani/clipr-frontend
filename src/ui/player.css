@@ -56,3 +56,23 @@
   .player-text-pages { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { .player-review * { scroll-behavior: auto; transition: none !important; } }
+
+/* A clip card: the video and its buttons first, everything else in "Details". */
+.clip-more { margin-top: 14px; border-top: 1px solid var(--project-rule); }
+.clip-card .post-clip { border-bottom: 0; margin-bottom: 0; }
+.clip-card .post-clip + .clip-more { margin-top: 0; }
+.clip-more ul { padding-left: 20px; }
+.clip-more > summary { padding: 11px 0; box-sizing: border-box; cursor: pointer; color: var(--project-accent); font: 600 14px/1.5 'Segoe UI', sans-serif; }
+.clip-more .player-clocks { border-top: 0; }
+.clip-review-link { display: inline-flex; align-items: center; min-height: 44px; box-sizing: border-box; text-decoration: none; }
+.clip-unsaved { color: var(--job-attention); font: 14px/1.5 'Segoe UI', sans-serif; margin: 0 0 12px; text-align: center; }
+.clip-results { margin-bottom: 24px; }
+details.job-details > summary { cursor: pointer; }
+details.job-details > summary h2 { display: inline; }
+details.job-details > summary .job-revision { margin-left: 12px; }
+details.job-details[open] > summary { margin-bottom: 18px; }
+@media (max-width: 580px) {
+  .clip-card { padding: 16px 12px !important; }
+  .clip-results-header { margin-bottom: 16px !important; }
+  .project-job-choice { flex-direction: row !important; align-items: center !important; margin-bottom: 14px; }
+}

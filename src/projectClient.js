@@ -1,17 +1,12 @@
-import Ajv2020 from "ajv/dist/2020.js";
-import addFormats from "ajv-formats";
+import { contractChecker } from "./contracts/check.js";
 import schema from "./contracts/schema.js";
 import { PROJECT_API_BASE } from "./api/config.js";
 import { browserStorage, localClientId, submissionHeaders } from "./submissionIdentity.js";
 
-const ajv = new Ajv2020({ strict: false, allErrors: true });
-addFormats(ajv);
-ajv.addSchema(schema);
-const validators = new Map();
+const isValid = contractChecker(schema);
 
 export function checked(name, value) {
-  if (!validators.has(name)) validators.set(name, ajv.compile({ $ref: `clipr-v1#/$defs/${name}` }));
-  if (!validators.get(name)(value)) throw new Error(`Invalid ${name} contract. Reload Clipr and retry.`);
+  if (!isValid(name, value)) throw new Error(`Invalid ${name} contract. Reload Clipr and retry.`);
   return value;
 }
 
@@ -125,6 +120,9 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
     assetRetention: (assetId, signal) => request(`/assets/${id(assetId)}/retention`, "AssetLifecycle", { signal }),
     executionUsage: (executionId, signal) => request(`/executions/${id(executionId)}`, "ExecutionUsage", { signal }),
     list: (signal, options) => request(`/projects${options ? `?limit=${options.limit ?? 100}&offset=${options.offset ?? 0}` : ""}`, "Project[]", { signal }),
+    summaries: (signal, { limit = 40, offset = 0, archived = false } = {}) =>
+      request(`/project-summaries?limit=${limit}&offset=${offset}${archived ? "&archived=true" : ""}`, "ProjectSummary[]", { signal }),
+    summary: (projectId, signal) => request(`/project-summaries/${id(projectId)}`, "ProjectSummary", { signal }),
     create: (body, signal, key) => request("/projects", "Project", { method: "POST", body: checked("ProjectCreate", body), signal, key }),
     get: (projectId, signal) => request(`/projects/${id(projectId)}`, "Project", { signal }),
     workspace: (projectId, signal) => request(`/projects/${id(projectId)}/draft`, "ProjectWorkspace", { signal }),
