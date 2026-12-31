@@ -2,6 +2,7 @@ import { styles as s } from "../../ui/styles.js";
 import { ClipResultPlayer } from "./ClipResultPlayer.jsx";
 import { ClipDeliveries } from "./Publishing.jsx";
 import { PostClip } from "./PostClip.jsx";
+import { readKept } from "./reviewEdits.js";
 import { formatTime } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
@@ -52,6 +53,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publi
         {recommendation && <span className="job-muted">Source {formatTime(recommendation.source.start_us)} – {formatTime(recommendation.source.end_us)}</span>}
         {job.project_id && clip.asset_id && <RouteLink className="project-back"
           href={projectHref(job.project_id, { jobId: job.job_id, clipReview: clip.asset_id })}>Review cut</RouteLink>}
+        {clip.asset_id && readKept(job.job_id, clip.asset_id) && <span className="clip-unsaved">Unsaved changes in Review cut</span>}
       </div>
       {!recommendation && !draft && <div style={s.scoreBar} aria-hidden="true"><div style={{ ...s.scoreBarFill, width: `${(clip.viral_score / 10) * 100}%`, background: scoreColor }} /></div>}
     </article>
