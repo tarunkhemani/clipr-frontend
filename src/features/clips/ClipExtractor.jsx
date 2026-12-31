@@ -9,7 +9,7 @@ import { ClipCard } from "./ClipCard.jsx";
 import { InstagramQueueOptions, PublishingOptions, PublishingSummary, usePublishingStatus } from "./Publishing.jsx";
 import { batchRequest } from "./publishing.js";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
-import { ClipSearchSummary, ClipStyleFields } from "./ClipStyleFields.jsx";
+import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
@@ -216,6 +216,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           {!manualFile && <fieldset className="clip-preferences" disabled={busy}
             onChange={event => setInvalidLength(Boolean(event.currentTarget.querySelector("input:invalid")))}>
               <legend>Clip preferences (optional)</legend>
+              <SpokenLanguage draft={workspace.draft} onEdit={edit} disabled={busy} />
               {styleEnabled === false && <><label htmlFor="clip-audience">Audience</label>
                 <textarea id="clip-audience" style={s.textarea} rows={2} maxLength={500}
                   placeholder="Interested newcomers" value={audience ?? ""}
@@ -326,6 +327,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
               <summary>Wrong or missing words?</summary>
               <p className="job-muted">Clipr can listen to the whole video once more and look for new clips. This uses your Groq
                 and ChatGPT limits. The clips on this page stay as they are.</p>
+              <SpokenLanguage draft={workspace.draft} onEdit={edit} disabled={busy} />
               <button type="button" className="job-button" disabled={upload ? fileDisabled : disabled}
                 onClick={() => { settle(); onTranscribeAgain(job); }}>{submitting ? "Starting…" : "Transcribe again"}</button>
             </details>}

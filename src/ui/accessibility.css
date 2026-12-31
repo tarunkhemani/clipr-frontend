@@ -48,6 +48,8 @@ legend + * { clear: both; }
 .clip-preference-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(195px, 100%), 1fr)); gap: 12px; }
 .clip-preference-limits input, .clip-preference-limits select { width: 100%; box-sizing: border-box; }
 .clip-preferences p { margin-top: 10px; }
+.clip-language { margin-bottom: 14px; }
+.clip-language p, .clip-restyle .clip-language p { margin: 6px 0 0; color: var(--project-muted); }
 .clip-source-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .clip-device-source { max-width: 700px; margin: 16px auto 24px; padding-top: 12px; border-top: 1px solid var(--project-rule); text-align: left; }
 .clip-device-source .clip-file-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--project-text); cursor: pointer; font: 14px/1.5 'Segoe UI', sans-serif; }

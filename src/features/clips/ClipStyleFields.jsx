@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { styles as s } from "../../ui/styles.js";
-import { clipStyles } from "./clipStyles.js";
+import { clipStyles, spokenLanguages } from "./clipStyles.js";
 
 export function ClipStyleFields({ draft, onEdit, disabled }) {
   const id = useId();
@@ -22,6 +22,18 @@ export function ClipStyleFields({ draft, onEdit, disabled }) {
       onChange={event => onEdit("about", event.target.value || undefined)} />
     <p id={`${id}-about-help`}>Say who is in it and any running jokes. Clipr uses this to understand the talk and spell names.</p>
   </fieldset>;
+}
+
+export function SpokenLanguage({ draft, onEdit, disabled }) {
+  const id = useId();
+  return <div className="clip-language">
+    <label htmlFor={id}>Language in the video</label>
+    <select id={id} style={s.select} value={draft.spoken_language ?? ""} aria-describedby={`${id}-help`} disabled={disabled}
+      onChange={event => onEdit("spoken_language", event.target.value || undefined)}>
+      {Object.entries(spokenLanguages).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+    </select>
+    <p id={`${id}-help`}>Pick Hindi if Hindi talk comes out as made-up English. Clipr then listens to those parts once more.</p>
+  </div>;
 }
 
 export function ClipSearchSummary({ summary, message }) {

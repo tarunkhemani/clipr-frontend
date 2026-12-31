@@ -1104,6 +1104,23 @@ export default {
           "description": "What the video is and who is in it, in the owner's words.",
           "title": "About"
         },
+        "spoken_language": {
+          "anyOf": [
+            {
+              "enum": [
+                "en",
+                "hi-en"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is spoken: only English, or Hindi with or without English. Without it each part is recognized by itself.",
+          "title": "Spoken Language"
+        },
         "min_duration_seconds": {
           "anyOf": [
             {
