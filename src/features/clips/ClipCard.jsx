@@ -4,7 +4,7 @@ import { ClipResultPlayer } from "./ClipResultPlayer.jsx";
 import { ClipDeliveries } from "./Publishing.jsx";
 import { PostClip } from "./PostClip.jsx";
 import { readKept } from "./reviewEdits.js";
-import { formatTime } from "../../playbackTiming.js";
+import { sourceTimes } from "./videoPart.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 
@@ -28,7 +28,7 @@ function WhyThisClip({ clip, job, scoreColor }) {
         <p>Details viewers may have to infer</p>
         <ul>{recommendation.uncertainty.map((guess, index) => <li key={index}>{guess}</li>)}</ul>
       </div>}
-      <p className="job-muted">Source {formatTime(recommendation.source.start_us)} – {formatTime(recommendation.source.end_us)}</p>
+      <p className="job-muted">{sourceTimes(recommendation.source, job.source_part)}</p>
     </> : !draft && <>
       <p className="job-muted">{singlePass ? "Selected in one transcript review."
         : "The score is an editorial suggestion. Audience response has not been measured."}</p>

@@ -8569,6 +8569,54 @@ export default {
       "title": "VersionedCapabilities",
       "type": "object"
     },
+    "VideoLength": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": 1,
+          "default": 1,
+          "title": "Schema Version",
+          "type": "integer"
+        },
+        "duration_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 2147483647,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "None when the site does not say, as for a live stream.",
+          "title": "Duration Seconds"
+        },
+        "live": {
+          "description": "The stream runs, will come, or is still processed by the site.",
+          "title": "Live",
+          "type": "boolean"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Title"
+        }
+      },
+      "required": [
+        "duration_seconds",
+        "live",
+        "title"
+      ],
+      "title": "VideoLength",
+      "type": "object"
+    },
     "Word": {
       "additionalProperties": false,
       "properties": {

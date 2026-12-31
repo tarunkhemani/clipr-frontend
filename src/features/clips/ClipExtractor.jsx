@@ -11,12 +11,17 @@ import { batchRequest } from "./publishing.js";
 import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
+import { PartPicker, videoLengths } from "./PartPicker.jsx";
+import { draftPart, limitText, needsPart, partEdit, partProblem, partText, youtubeVideoId } from "./videoPart.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { clipShortfall } from "../../jobPresentation.js";
 import { projectHref } from "../../projectRoutes.js";
 import { draftGameplay, lastGameplay, rememberGameplay } from "./gameplayChoice.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
+
+// The job found that the video needs a part, or another one.
+const PART_ERRORS = new Set(["import_too_long", "import_part_invalid", "import_part_outside_video"]);
 
 const CLIP_STEPS = [
   { id: "import", label: "Preparing source video" },
@@ -41,7 +46,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting, canPost,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting, canPost, longestVideo,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onTranscribeAgain, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -55,12 +60,32 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const unavailableStyle = styleEnabled === false && style && style !== "best";
   const [last] = useState(() => lastGameplay());
   const { include_gameplay: includeGameplay, gameplay } = draftGameplay(workspace.draft, last);
-  const problem = includeGameplay && !gameplay ? { text: "Choose which gameplay to use, or pick Clip only.", find: "[name=gameplay]" }
+  const [optIn, setOptIn] = useState(false);
+  const { job, submitting, setError } = feedback;
+  // A part is only for a link, and not yet for automatic posting.
+  const usesLink = !upload && !manualFile, picking = usesLink && !job && !optIn;
+  const videoId = youtubeVideoId(url), lastVideo = useRef(videoId);
+  const [partWanted, setPartWanted] = useState(false), [badTimes, setBadTimes] = useState({}), [partForm, setPartForm] = useState(0), [checking, setChecking] = useState(null);
+  const length = videoLengths.known(videoId);
+  const part = draftPart(workspace.draft), partOpen = Boolean(partWanted || part || needsPart(length, longestVideo));
+  const wrongPart = picking && partOpen ? partProblem({ ...part, badStart: badTimes.start, badEnd: badTimes.end },
+    { seconds: length?.seconds, longest: longestVideo }) : null;
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  async function checkLength() {
+    setChecking(videoId);
+    const found = await videoLengths.ask(videoId, url.trim());
+    if (mounted.current) setChecking(current => current === videoId ? null : current);
+    return found;
+  }
+  useEffect(() => { if (picking && partOpen && videoId && !length) checkLength(); }, [picking, partOpen, videoId]);
+  const otherProblem = includeGameplay && !gameplay ? { text: "Choose which gameplay to use, or pick Clip only.", find: "[name=gameplay]" }
     : manualFile ? null
     : missingCustomDetail ? { text: "Describe the clips you want.", find: ".clip-style-fields textarea" }
     : unavailableStyle ? { text: "Pick a clip style this server offers.", find: ".project-notice button" }
     : invalidRange ? { text: "Minimum length must be at or below maximum length.", find: "#clip-min-duration" }
     : invalidLength ? { text: "Use whole seconds from 1 to 88.", find: ".clip-preferences input:invalid" } : null;
+  const problem = wrongPart ?? otherProblem;
   const invalidPreferences = Boolean(problem);
   const form = useRef(null);
   const [hint, setHint] = useState("");
@@ -79,9 +104,22 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     return { ...workspace.draft, ...choice };
   }
   const edit = (key, value) => workspace.client.edit({ draft: { [key]: value } });
+  function changePart(chosen, bad = {}) {
+    setPartWanted(Boolean(chosen));
+    setBadTimes(bad);
+    workspace.client.edit({ draft: partEdit(workspace.draft, chosen) });
+  }
+  function changeLink(value) {
+    const id = youtubeVideoId(value), another = id && lastVideo.current && id !== lastVideo.current;
+    if (id) lastVideo.current = id;
+    if (another) { setPartWanted(false); setBadTimes({}); setPartForm(count => count + 1); }
+    workspace.client.edit({ draft: { url: value, ...(another ? { part_start_seconds: undefined, part_end_seconds: undefined } : {}) } });
+  }
+  function chooseAutoPost(enabled) {
+    if (enabled && (partWanted || part)) changePart(null);
+    setOptIn(enabled);
+  }
 
-  const { job, submitting, setError } = feedback;
-  const [optIn, setOptIn] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [consent, setConsent] = useState(null);
   const publishing = simulation && optIn && !manualFile;
@@ -89,7 +127,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const queueing = publishing || instagramSelected;
   const status = usePublishingStatus(simulation && ["done", "partial"].includes(job?.status) ? job.job_id : null);
   useEffect(() => { setConfirmed(false); }, [upload, url, manualFile, instagram?.error]);
-  const busy = uploading || submitting || instagram?.busy;
+  const [starting, setStarting] = useState(false);
+  const busy = uploading || submitting || starting || instagram?.busy;
   function chooseManual(enabled) {
     setOptIn(false);
     if (upload) workspace.client.edit({ draft: { source_asset_id: upload, file_mode: enabled ? undefined : "automatic" } });
@@ -101,7 +140,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     workspace.client.edit({ draft: { source_asset_id: assetId, file_mode: manualFile ? undefined : "automatic" } });
     setError("");
     if (publishing || manualFile || fileDisabled) return;
-    if (problem) { point(problem); return; }
+    if (otherProblem) { point(otherProblem); return; }
     settle();
     onSubmit(undefined, undefined, "automatic");
   }
@@ -139,12 +178,37 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     if (!url.trim()) { point({ text: "Paste a YouTube link here, or choose a video file below.", find: "#clip-url" }); return; }
     if (disabled) return;
     settle();
+    if (!part && longestVideo && videoId && !length?.seconds) { startWhole(); return; }
     onSubmit();
   };
+  // Asks for the length first, so that a video that is too long gets a part instead of a failed job.
+  async function startWhole() {
+    setStarting(true);
+    const found = await checkLength();
+    if (!mounted.current) return;
+    setStarting(false);
+    if (needsPart(found, longestVideo)) setTooLong(count => count + 1);
+    else startJob.current();
+  }
+  const [tooLong, setTooLong] = useState(0);
+  useEffect(() => {
+    const field = tooLong ? form.current?.querySelector("#part-start") : null;
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }, [tooLong]);
+  // The page can have changed while the length was asked, so the job starts with what it is given now.
+  const startJob = useRef(onSubmit);
+  startJob.current = onSubmit;
   const reset = onReset;
   const isProcessing = job && (job.status === "pending" || job.status === "processing");
   const isDone = job && (job.status === "done" || job.status === "partial");
   const isError = job && job.status === "error";
+  const jobPart = job?.source_part;
+  const partFailed = isError && PART_ERRORS.has(job.error_detail?.code);
+  function pickPart() {
+    if (job.error_detail.code === "import_too_long" && !jobPart) videoLengths.tooLong(videoId);
+    onEditDraft();
+  }
   const hasClips = Boolean(isDone && job.clips?.length);
   const sourceReady = job?.outcome === "manual_ready";
   const noCandidates = job?.outcome === "no_candidates";
@@ -166,15 +230,15 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           {instagram && !manualFile && !upload && <div className="pub pub-switch">
             <div className="pub-row">
               <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
-                onChange={event => setOptIn(event.target.checked)} /><strong>Auto-post all clips</strong></label>
+                onChange={event => chooseAutoPost(event.target.checked)} /><strong>Auto-post all clips</strong></label>
               <RouteLink className="project-back" href="/publishing">View posting queue</RouteLink>
             </div>
             {instagramSelected && <p>{!instagramPublicPosting && "Public sending is off. "}
-              Use a YouTube link you have permission to clip and republish. You can attach an original from the queue.</p>}
+              Use a YouTube link you have permission to clip and republish. You can attach an original from the queue. Auto-posting always uses the whole video.</p>}
           </div>}
           {simulation && !manualFile && <div className="pub pub-switch">
             <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
-              onChange={event => setOptIn(event.target.checked)} />
+              onChange={event => chooseAutoPost(event.target.checked)} />
               <strong>Publish all clips</strong><small>Simulation only</small></label>
             {publishing && <p>Use a link already matched to your original, or attach the original below. Nothing goes live.</p>}
           </div>}
@@ -187,9 +251,12 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <label style={s.sectionTitle} htmlFor="clip-url">YouTube URL</label>
             <div style={s.inputRow} className="clip-input-row">
                 <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder="https://youtube.com/watch?v=..."
-                value={url} disabled={busy} onChange={event => edit("url", event.target.value)} />
-              {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
+                value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
+              {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
+            {!queueing && <PartPicker key={partForm} open={partOpen} part={part} bad={badTimes} length={length} checking={checking === videoId && videoId !== null}
+              longest={longestVideo} problem={wrongPart} showProblem={Boolean(hint)} disabled={busy}
+              onOpen={open => changePart(open ? {} : null)} onChange={changePart} />}
             {hint && !queueing && <p className="form-problem" role="alert">{hint}</p>}
           </>}
           {!instagramSelected && (canUpload || upload || manualFile) && <div className="clip-device-source">
@@ -255,6 +322,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
         </form>
       )}
 
+      {jobPart && !hasClips && <p className="clip-part-used">Only {partText(jobPart)} of the video</p>}
+
       {job?.selection_summary && !hasClips && <ClipSearchSummary summary={job.selection_summary} message={noCandidates ? job.message : undefined} />}
 
       {isProcessing && <>
@@ -271,7 +340,10 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       {isError && <>
         {recoverImport ? <section className="project-notice clip-file-recovery" aria-label="Continue with your video">
           <h2>Continue with your video</h2>
-          <p>{job.error || job.message}</p>
+          <p>{partFailed && !jobPart ? `This video is too long to use whole.${longestVideo ? ` Choose a part of up to ${limitText(longestVideo)}, or upload a shorter file.` : ""}` : job.error || job.message}</p>
+          {partFailed && <button type="button" className="job-button" disabled={busy} onClick={pickPart}>
+            {jobPart ? "Choose another part" : "Choose a part of this video"}</button>}
+          {jobPart && !partFailed && <p>Upload a file with only {partText(jobPart)} of the video.</p>}
           <VideoUpload key={job.job_id} purpose="source" sourceJobId={job.job_id}
             assetId={replacementId} automatic disabled={fileDisabled || submitting} onBusy={setUploading}
             onChange={assetId => {
@@ -295,6 +367,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           <div style={s.resultsHeader} className="clip-results-header">
             <div>
               <div style={s.resultsTitle}>{sourceReady ? "VIDEO READY TO REVIEW" : noCandidates ? "NO SUGGESTED CLIPS" : job.clips.length + (job.clips.length === 1 ? " CLIP READY" : " CLIPS READY")}</div>
+              {jobPart && hasClips && <p className="clip-part-used">From {partText(jobPart)} of the video</p>}
               {hasClips ? clipShortfall(job) && <p className="job-muted">{clipShortfall(job)}</p>
                 : <div style={s.resultsSub}>{job.message}</div>}
             </div>
@@ -336,7 +409,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
           {automaticJob && onTranscribeAgain && job.source_asset_id && matchesClipSource(workspace.draft, job.selection_source) &&
             <details className="clip-restyle" key={"again-" + job.job_id}>
               <summary>Wrong or missing words?</summary>
-              <p className="job-muted">Clipr can listen to the whole video once more and look for new clips. This uses your Groq
+              <p className="job-muted">Clipr can listen to the whole {jobPart ? "part" : "video"} once more and look for new clips. This uses your Groq
                 and ChatGPT limits. The clips on this page stay as they are.</p>
               <SpokenLanguage draft={workspace.draft} onEdit={edit} disabled={busy} />
               <button type="button" className="job-button" disabled={upload ? fileDisabled : disabled}

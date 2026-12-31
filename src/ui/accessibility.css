@@ -65,6 +65,15 @@ legend + * { clear: both; }
 .clip-upload-progress progress { max-width: 100%; accent-color: var(--project-accent); }
 .clip-file-recovery h2 { margin: 0 0 8px; color: var(--project-text); font: 24px/1.2 'Bebas Neue', 'Arial Narrow', sans-serif; }
 .clip-recovery-links { margin-top: 12px; }
+.clip-part { max-width: 700px; min-width: 0; margin: 8px auto 0; padding: 0; border: 0; text-align: left; color: var(--project-muted); font: 14px/1.5 'Segoe UI', sans-serif; }
+.clip-part legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.clip-part .clip-file-choice { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--project-text); cursor: pointer; }
+.clip-part p { margin: 4px 0 10px; }
+.clip-part p:empty { display: none; }
+.clip-part-times { display: grid; grid-template-columns: repeat(2, minmax(0, 180px)); gap: 12px; margin-bottom: 8px; }
+.clip-part-times label { display: block; margin-bottom: 6px; }
+.clip-part-times input { width: 100%; box-sizing: border-box; min-height: 44px; }
+.clip-part-used { margin: 4px 0 12px; color: var(--project-muted); font: 14px/1.5 'Segoe UI', sans-serif; letter-spacing: normal; }
 .form-problem { max-width: 700px; margin: 10px auto 0; color: #ffb894; text-align: left; font: 14px/1.5 'Segoe UI', sans-serif; }
 .clip-layout.needs-choice .clip-layout-options label { border-color: #ffb894; }
 .page-error h1 { margin-bottom: 8px; font: 28px/1.2 'Bebas Neue', 'Arial Narrow', sans-serif; }

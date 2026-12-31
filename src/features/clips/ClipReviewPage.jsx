@@ -10,6 +10,7 @@ import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { CaptionEditControls, ManualFramingControls } from "./ClipReviewControls.jsx";
 import { SpeedChoice } from "./SpeedChoice.jsx";
 import { collectEdits, noEdits, readKept, restoreEdits, savedSource, writeKept } from "./reviewEdits.js";
+import { clockText, linkedPart } from "./videoPart.js";
 import { displayTime } from "../../jobPresentation.js";
 import { askBeforeLeaving } from "../../leaving.js";
 import "../../ui/framing.css";
@@ -330,6 +331,7 @@ export default function ClipReviewPage({ route, onSaved }) {
       {outputId && <p className="framing-muted">{reviewStatus[review.selection_method]} · Source {timeRange(review.proposed)}</p>}
       {review.source_asset.metadata.width && review.source_asset.metadata.height &&
         <p className="framing-muted">Source resolution {review.source_asset.metadata.width} × {review.source_asset.metadata.height}</p>}
+      {linkedPart(review.source_asset.provenance.source_identity ?? "") && <p className="framing-muted">Times here count from the start of the chosen part, about {clockText(linkedPart(review.source_asset.provenance.source_identity).start)} in the whole video.</p>}
       <div className="clip-review-context" role="group" aria-label="Review playback">
         {outputId && <>
           <button type="button" aria-pressed={view === "before"} disabled={!review.before || disabled} onClick={() => loadContext("before")}>Previous turn</button>

@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, youtubeVideoId } from "./features/clips/videoPart.js";
+
+const video = "https://www.youtube.com/watch?v=AbCdEfGhI_1";
+
+test("times are read as people write them, and shown as a clock", () => {
+  for (const [text, seconds] of [["1:30:00", 5400], ["90:00", 5400], [" 0:45 ", 45], ["0", 0], ["0:00", 0], ["10:48:09", 38889], ["01:02:03", 3723],
+    ["", undefined], ["  ", undefined]]) assert.equal(parseTime(text), seconds, text);
+  for (const text of ["90", "1:75:00", "1:5:00", "1:30:60", "1h", "-1:00", "1:30:00:00", "1.5", "١:٣٠"]) assert.equal(parseTime(text), null, text);
+  for (const [seconds, text] of [[0, "0:00:00"], [5400, "1:30:00"], [38889.9, "10:48:09"]]) assert.equal(clockText(seconds), text);
+  assert.deepEqual([10800, 3600, 9000].map(limitText), ["3 hours", "1 hour", "2:30:00"]);
+});
+
+test("the part comes from the draft's fields, or from its link", () => {
+  assert.equal(draftPart({ url: video }), null);
+  assert.equal(draftPart({ url: video + "#t=120" }), null);
+  assert.deepEqual(draftPart({ url: video + "#t=1-2" }), { start: 1, end: 2 });
+  assert.deepEqual(draftPart({ url: video + "#t=1-2", part_end_seconds: 60 }), { start: undefined, end: 60 });
+  // A change leaves only one place that names the part, and the whole video leaves none.
+  assert.deepEqual(partEdit({ url: video + "#t=1-2" }, { start: 5, end: 9 }), { part_start_seconds: 5, part_end_seconds: 9, url: video });
+  assert.deepEqual(partEdit({ url: video, part_start_seconds: 5 }, null), { part_start_seconds: undefined, part_end_seconds: undefined });
+});
+
+test("a clip of a part shows where it is in the whole video", () => {
+  const clip = { start_us: 20_000_000, end_us: 27_500_000 }, chosen = { start_seconds: 7200, end_seconds: 14400 };
+  assert.equal(sourceTimes(clip), "Source 00:20.000 – 00:27.500");
+  assert.equal(sourceTimes(clip, { ...chosen, start_us: 7_196_000_000 }), "In the whole video 02:00:16.000 – 02:00:23.500");
+  // The real start of an uploaded part is not known.
+  assert.equal(sourceTimes(clip, chosen), "In the whole video about 02:00:20.000 – 02:00:27.500");
+});
+
+test("only links to one video have an identity", () => {
+  for (const url of [video, "https://youtu.be/AbCdEfGhI_1?t=5", "https://m.youtube.com/live/AbCdEfGhI_1", video + "#t=1-2"]) assert.equal(youtubeVideoId(url), "AbCdEfGhI_1");
+  for (const url of ["", "AbCdEfGhI_1", "https://www.youtube.com/@channel", "https://youtu.be/short", "https://example.com/watch?v=AbCdEfGhI_1"]) assert.equal(youtubeVideoId(url), null);
+});
+
+test("each wrong part says what to change and where", () => {
+  const limits = { seconds: 20703, longest: 10800 };
+  assert.equal(partProblem({ start: 7200, end: 18000 }, limits), null);
+  assert.equal(partProblem({ end: 60 }, {}), null);
+  assert.equal(partProblem({ start: 20000, end: 20704 }, limits), null);
+  for (const [part, find, text] of [
+    [{ badStart: true, end: 60 }, "#part-start", /1:30:00 or 90:00/], [{ start: 1, badEnd: true }, "#part-end", /1:30:00 or 90:00/],
+    [{ start: 60 }, "#part-end", /where the part ends/], [{ start: 60, end: 60 }, "#part-end", /after the start/],
+    [{ start: 0, end: 10801 }, "#part-end", /up to 3 hours. This one is 3:00:01 long/],
+    [{ start: 20000, end: 20705 }, "#part-end", /only 5:45:03 long/], [{ start: 20703, end: 20800 }, "#part-start", /only 5:45:03 long/],
+  ]) {
+    const problem = partProblem(part, limits);
+    assert.equal(problem.find, find);
+    assert.match(problem.text, text);
+  }
+});
+
+test("a length is asked once, and not knowing it never stops a job", async () => {
+  let calls = 0, answer = async () => ({ duration_seconds: 20703, live: false });
+  const lengths = createVideoLengths((url, signal) => { calls++; return answer(url, signal); }, { timeoutMs: 20 });
+  const [first, second] = await Promise.all([lengths.ask("a", video), lengths.ask("a", video)]);
+  assert.deepEqual(first, { seconds: 20703, live: false });
+  assert.equal(first, second);
+  await lengths.ask("a", video);
+  assert.equal(calls, 1);
+  assert.ok(needsPart(first, 10800) && !needsPart(first, 0) && !needsPart(first, 30000) && !needsPart(undefined, 10800));
+
+  answer = async () => { throw new Error("refused"); };
+  assert.deepEqual(await lengths.ask("b", video), { failed: true });
+  assert.ok(!needsPart(lengths.known("b"), 10800));
+  answer = () => new Promise(() => {}); // An answer that never comes.
+  assert.deepEqual(await lengths.ask("b", video), { failed: true });
+  assert.equal(calls, 3);
+
+  // A job found the video too long. That stays true when the length cannot be asked.
+  lengths.tooLong("c");
+  assert.ok(needsPart(lengths.known("c"), 10800));
+  assert.ok(needsPart(await lengths.ask("c", video), 10800));
+  lengths.tooLong("a");
+  assert.equal(lengths.known("a").seconds, 20703);
+});

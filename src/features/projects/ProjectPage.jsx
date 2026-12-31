@@ -155,6 +155,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
       instagramPublicPosting={capabilities.data?.instagram_public_posting === true}
       instagram={instagramEnabled ? { ...instagram, disabled: preparing || feedback.submitting || workspace.loading ||
         !workspace.workspace || Boolean(workspace.conflict) } : null}
+      longestVideo={capabilities.data?.max_import_duration_seconds}
       styleEnabled={styleEnabled} restyleDisabled={restyleDisabled}
       onRestyle={job => submit(job.job_id, undefined, undefined, job.selection_source)} />
     </Suspense>}

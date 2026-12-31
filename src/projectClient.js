@@ -154,6 +154,9 @@ export function createProjectClient({ base = PROJECT_API_BASE, fetchImpl = fetch
     importYouTube: (url, signal) => request("/assets/youtube", "Asset", {
       method: "POST", body: checked("YouTubeImport", { url }), signal,
     }),
+    videoLength: (url, signal) => request("/video-length", "VideoLength", {
+      method: "POST", body: checked("YouTubeImport", { schema_version: 1, url }), signal,
+    }),
     asset: (assetId, signal) => request(`/assets/${id(assetId)}`, "Asset", { signal }),
     createProxy: (assetId, spec = {}, signal) => request(`/assets/${id(assetId)}/proxies`, "AnalysisProxy", {
       method: "POST", body: checked("ProxySpec", spec), signal,
