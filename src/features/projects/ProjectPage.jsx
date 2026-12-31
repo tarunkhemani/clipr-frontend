@@ -147,6 +147,7 @@ function ProjectEditor({ route, workspace, capabilities }) {
       : kind === "clips" && <Suspense fallback={<p role="status">Opening clips…</p>}>
       <ClipExtractor {...feature} canUpload={Boolean(capabilities.data?.asset_upload)} fileDisabled={fileDisabled}
       simulation={capabilities.data?.publishing_simulation === true}
+      canPost={capabilities.data?.post_finished_clips === true}
       instagramPublicPosting={capabilities.data?.instagram_public_posting === true}
       instagram={instagramEnabled ? { ...instagram, disabled: preparing || feedback.submitting || workspace.loading ||
         !workspace.workspace || Boolean(workspace.conflict) } : null}

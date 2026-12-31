@@ -41,7 +41,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting, canPost,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onTranscribeAgain, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -333,7 +333,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             </details>}
           {simulation && <PublishingSummary status={status} />}
           <div style={s.clipsGrid}>
-            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} onEditDraft={onEditDraft}
+            {job.clips.map(clip => <ClipCard key={clip.clip_number} clip={clip} job={job} canPost={canPost} publicPosting={instagramPublicPosting} onEditDraft={onEditDraft}
               publishing={status}
               onSaved={workspace.client.load} onOpenFraming={onOpenFraming} />)}
           </div>

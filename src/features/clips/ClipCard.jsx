@@ -1,6 +1,7 @@
 import { styles as s } from "../../ui/styles.js";
 import { ClipResultPlayer } from "./ClipResultPlayer.jsx";
 import { ClipDeliveries } from "./Publishing.jsx";
+import { PostClip } from "./PostClip.jsx";
 import { formatTime } from "../../playbackTiming.js";
 import { projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
@@ -8,7 +9,7 @@ import { RouteLink } from "../projects/RouteLink.jsx";
 // Drafts saved before December 27, 2026 were transcript excerpts that no model picked, so they keep their old label.
 const draftLabels = { checked: "AI pick · checked, not ranked", unfinished: "AI pick · not reviewed" };
 
-export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publishing }) {
+export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publishing, canPost, publicPosting }) {
   const recommendation = clip.recommendation;
   const draft = clip.selection_method === "transcript_draft";
   const singlePass = ["model_transcript", "model_shortlist"].includes(clip.selection_method);
@@ -31,6 +32,7 @@ export function ClipCard({ clip, job, onEditDraft, onOpenFraming, onSaved, publi
       <ClipDeliveries status={publishing} assetId={clip.asset_id} />
       <ClipResultPlayer key={job.job_id + ":" + clip.asset_id} job={job} clip={clip} onEditDraft={onEditDraft} onSaved={onSaved}
         onOpenFraming={recommendation && onOpenFraming ? timeUs => onOpenFraming(clip, job, timeUs) : undefined} />
+      {canPost && clip.asset_id && <PostClip clip={clip} job={job} publicPosting={publicPosting} />}
       <div style={s.metaLabel}>{recommendation ? "SPOKEN OPENING" : "OPENING HOOK"}</div>
       <blockquote style={s.hookText}>“{recommendation?.opening.text ?? clip.hook}”</blockquote>
       <div style={s.metaLabel}>SUGGESTION REASON</div>
