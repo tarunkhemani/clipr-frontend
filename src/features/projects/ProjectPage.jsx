@@ -9,8 +9,6 @@ import { useJob } from "../../useJob.js";
 import { publishingApi } from "../clips/publishing.js";
 import { useInstagramSubmission } from "../clips/useInstagramSubmission.js";
 import { matchesClipSource } from "../clips/clipStyles.js";
-import { ShortsCreator } from "../shorts/ShortsCreator.jsx";
-import { ScriptToVideo } from "../script/ScriptToVideo.jsx";
 import { DraftStatus } from "./DraftStatus.jsx";
 import { RouteLink } from "./RouteLink.jsx";
 import { creationAvailable } from "../../api/capabilities.js";
@@ -19,6 +17,8 @@ import { CapabilityNotice } from "../../components/CapabilityNotice.jsx";
 const ClipExtractor = lazy(() => import("../clips/ClipExtractor.jsx").then(module => ({ default: module.ClipExtractor })));
 const InstagramReceipt = lazy(() => import("../clips/Publishing.jsx").then(module => ({ default: module.InstagramReceipt })));
 const ClipReviewPage = lazy(() => import("../clips/ClipReviewPage.jsx"));
+const ShortsCreator = lazy(() => import("../shorts/ShortsCreator.jsx").then(module => ({ default: module.ShortsCreator })));
+const ScriptToVideo = lazy(() => import("../script/ScriptToVideo.jsx").then(module => ({ default: module.ScriptToVideo })));
 const FramingPage = lazy(() => import("../framing/FramingPage.jsx"));
 
 const scopes = { clips: "/process", template: "/create-short", story: "/script-to-video" };
@@ -158,8 +158,9 @@ function ProjectEditor({ route, workspace, capabilities }) {
       styleEnabled={styleEnabled} restyleDisabled={restyleDisabled}
       onRestyle={job => submit(job.job_id, undefined, undefined, job.selection_source)} />
     </Suspense>}
-    {kind === "template" && <ShortsCreator {...feature} />}
-    {kind === "story" && <ScriptToVideo {...feature} />}
+    {kind !== "clips" && <Suspense fallback={<p role="status">Opening your video…</p>}>
+      {kind === "template" ? <ShortsCreator {...feature} /> : <ScriptToVideo {...feature} />}
+    </Suspense>}
   </>;
 }
 
