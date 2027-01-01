@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { fitsDescription, instagramApi, ownerRead, queueDestinations, reelCaption } from "./instagramQueue.js";
+import { entrySource, instagramApi, ownerRead, queueDestinations, queueMissing, reelCaption } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -21,14 +21,15 @@ export function ReelCaptionFields({ text, blank, onText, onBlank, number }) {
   const captionId = useId();
   return <>
     <label htmlFor={captionId}>{number ? `Clip ${number} caption` : "Reel caption"}</label>
-    <textarea id={captionId} name="reel_caption" rows={number ? 3 : 4} value={text} disabled={blank}
+    <textarea id={captionId} name="reel_caption" data-caption={number || 1} rows={number ? 3 : 4} value={text} disabled={blank}
       onChange={event => onText(event.target.value)} />
     <label className="pub-check"><input type="checkbox" checked={blank}
       onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : "Post without a caption"}</label>
   </>;
 }
 
-export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, disabled, canSubmit, onConsent }) {
+/** `source` is the video and `site` its name. `problem` is what the rest of the form still lacks, and `onPoint` goes there. */
+export function InstagramQueueOptions({ source, site, maxClips, confirmed, onConfirm, disabled, problem, onPoint, onConsent }) {
   const accounts = useRead(signal => ownerRead(() => instagramApi("accounts", { signal }), signal));
   const instagramAccount = accounts.data?.find(item => item.platform === "instagram");
   const channel = accounts.data?.find(item => item.platform === "youtube");
@@ -50,9 +51,29 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
       return { text, blank, error: text && error.message };
     }
   }), [drafts, numbered, maxClips]);
-  const shortReady = !toYouTube || Boolean(short.kids && short.synthetic);
-  const tooLong = toYouTube && captions.some(({ metadata }) => metadata && !fitsDescription(metadata.reel_caption));
-  const complete = captions.every(item => item.metadata) && shortReady && !tooLong;
+  const missing = queueMissing({ loading: accounts.loading, error: accounts.error, destination, instagram: instagramAccount, youtube: channel, short, captions, rights });
+  const captioned = captions.every(item => item.metadata);
+  const box = useRef(null);
+  // Nothing is said before the first try. After that the next missing answer is named beside its field.
+  const [asked, setAsked] = useState(false), [unticked, setUnticked] = useState(false);
+  const [withdrawn, setWithdrawn] = useState(false), [cleared, setCleared] = useState("");
+  const approved = useRef(false);
+  useEffect(() => {
+    if (confirmed) { approved.current = true; setWithdrawn(false); setUnticked(false); }
+    else if (approved.current) { approved.current = false; setWithdrawn(true); }
+  }, [confirmed]);
+  function goTo(find) {
+    const field = box.current?.querySelector(find);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView({ block: "center" });
+  }
+  function ready() {
+    if (problem) { onPoint(problem); return false; }
+    if (missing) { setAsked(true); goTo(missing.find); return false; }
+    return true;
+  }
+  const lacks = find => asked && !problem && missing?.find === find;
+  const hint = find => lacks(find) && <p className="pub-missing" role="alert">{missing.text}</p>;
   function updateShort(patch) {
     onConfirm(false);
     setShort(previous => ({ ...previous, ...patch }));
@@ -66,48 +87,58 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
   }
   const [downloadConfirmed, confirmDownload] = useState(false);
   const [approvedAccount, approveAccount] = useState(null);
-  useEffect(() => { onConfirm(false); setRights(false); confirmDownload(false); }, [accountKey, source]);
+  const before = useRef({ source, destination });
   useEffect(() => {
-    if (!confirmed || !rights || !complete || !connected || approvedAccount !== accountKey || accounts.loading || accounts.error) {
+    const last = before.current, another = last.source !== source;
+    before.current = { source, destination };
+    if (rights) setCleared(another ? "You changed the link, so confirm this again." : last.destination !== destination
+      ? "You changed where to post, so confirm this again." : "The posting accounts were checked again, so confirm this again.");
+    onConfirm(false);
+    setRights(false);
+    if (another) confirmDownload(false); // The permission is for one video, wherever its clips go.
+  }, [accountKey, source]);
+  useEffect(() => {
+    if (!confirmed || missing || !connected || approvedAccount !== accountKey || accounts.loading || accounts.error) {
       onConsent(null);
       return;
     }
     onConsent({ ...queueDestinations(destination, instagramAccount, channel, short), rights_confirmed: true,
       confirmed: true, interval_minutes: 60, metadata: numbered ? captions.map(item => item.metadata) : captions[0].metadata,
       ...(downloadConfirmed && { download_confirmed: true }) });
-  }, [confirmed, rights, approvedAccount, accounts.loading, accounts.error, accountKey, connected, short, complete, captions, numbered, downloadConfirmed, onConsent]);
-  return <fieldset className="pub pub-settings" disabled={disabled}>
+  }, [confirmed, approvedAccount, accounts.loading, accounts.error, accountKey, connected, short, Boolean(missing), captions, numbered, downloadConfirmed, onConsent]);
+  return <fieldset className="pub pub-settings" disabled={disabled} ref={box}>
     <legend>Posting settings</legend>
     <div className="pub-row">
       <strong>{chosen.length ? chosen.map(item => item.display_name).join(" · ") : "Posting accounts"}</strong>
-      <button type="button" className="project-button subtle" disabled={accounts.loading}
-        onClick={() => { onConfirm(false); setRights(false); accounts.refresh(); }}>Refresh accounts</button>
+      <button type="button" name="refresh-accounts" className="project-button subtle" aria-disabled={accounts.loading || undefined}
+        onClick={() => { if (!accounts.loading) { onConfirm(false); accounts.refresh(); } }}>Refresh accounts</button>
     </div>
+    {hint("[name=refresh-accounts]")}
     {accounts.loading && <p role="status">Checking the owner session and posting accounts…</p>}
     {accounts.error && <p role="alert">{accounts.error}</p>}
     {accounts.data && toInstagram && !instagramAccount && <p>Connect Instagram to queue Reels. <a className="project-back" href="/api/v1/publishing/instagram/setup">Connect Instagram</a></p>}
-    <label>Destination<select value={destination} onChange={event => { onConfirm(false); setDestination(event.target.value); }}>
+    <label>Destination<select name="post-destination" value={destination} onChange={event => { onConfirm(false); setDestination(event.target.value); }}>
       <option value="instagram">Instagram Reels only</option>
       <option value="youtube" disabled={!channel}>YouTube Shorts only</option>
       <option value="both" disabled={!channel}>Instagram Reels and YouTube Shorts</option>
     </select></label>
+    {hint("[name=post-destination]")}
     {accounts.data && !channel && <p>To post Shorts, <a className="project-back" href="/api/v1/publishing/youtube/setup">connect
       your YouTube channel</a>, then refresh the accounts.</p>}
     {toYouTube && <div className="pub-fields">
       <label>YouTube visibility<select value={short.visibility} onChange={event => updateShort({ visibility: event.target.value })}>
         <option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option>
       </select></label>
-      <label>Made for kids?<select value={short.kids} onChange={event => updateShort({ kids: event.target.value })}>
+      <div><label>Made for kids?<select name="post-kids" aria-invalid={lacks("[name=post-kids]") || undefined} value={short.kids} onChange={event => updateShort({ kids: event.target.value })}>
         <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
-      </select></label>
-      <label>Realistic altered or synthetic media?<select value={short.synthetic}
+      </select></label>{hint("[name=post-kids]")}</div>
+      <div><label>Realistic altered or synthetic media?<select name="post-synthetic" aria-invalid={lacks("[name=post-synthetic]") || undefined} value={short.synthetic}
         onChange={event => updateShort({ synthetic: event.target.value })}>
         <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
-      </select></label>
+      </select></label>{hint("[name=post-synthetic]")}</div>
     </div>}
     <p>{toInstagram && "Public Reels · "}one hour apart on each account</p>
     {toYouTube && <p>Each Short uses its clip’s own title. The caption below becomes its description.</p>}
-    {tooLong && <p role="alert">Shorten the caption to fit a YouTube description.</p>}
     {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}
       onChange={event => setSeparate(event.target.checked)} />Use a different caption for each clip</label>}
     {maxClips > 1 && <p>{numbered
@@ -117,26 +148,37 @@ export function InstagramQueueOptions({ source, maxClips, confirmed, onConfirm, 
       <div key={index} className={numbered ? "queue-numbered-caption" : undefined}>
         <ReelCaptionFields number={numbered ? index + 1 : undefined} text={text} blank={blank}
           onText={text => updateCaption(index, { text })} onBlank={blank => updateCaption(index, { blank })} />
-        {error && <p role="alert">{error}</p>}
+        {hint(`[data-caption='${index + 1}']`) || (error && <p role="alert">{error}</p>)}
         {!numbered && metadata && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
           <strong>Caption preview</strong>
           <p className="queue-caption">{blank ? "No caption" : text}</p>
         </div>}
       </div>)}
-    {numbered && complete && <details className="queue-caption-preview">
+    {numbered && captioned && <details className="queue-caption-preview">
       <summary>Preview all {maxClips} captions</summary>
       <NumberedCaptions captions={captions.map(item => item.metadata)} />
     </details>}
-    <label className="pub-check"><input type="checkbox" checked={rights} onChange={event => setRights(event.target.checked)} />
+    <label className="pub-check"><input type="checkbox" name="post-rights" checked={rights}
+      onChange={event => { setCleared(""); setRights(event.target.checked); }} />
       I have the rights to publish clips from this original.</label>
+    {cleared && !rights ? <p className="pub-missing" role="status">{cleared}</p> : hint("[name=post-rights]")}
     <label className="pub-check"><input type="checkbox" checked={downloadConfirmed}
       onChange={event => confirmDownload(event.target.checked)} />
-      Clipr has permission to download this video directly from YouTube.</label>
+      Clipr has permission to download this video directly from {site ?? "its site"}.</label>
+    {!downloadConfirmed && <p>Without this, the link waits in the queue until you attach your original.</p>}
     <label className="pub-check"><input type="checkbox" name="confirmed" checked={confirmed}
-      disabled={!connected || accounts.loading || Boolean(accounts.error) || !complete || !rights}
-      onChange={event => { approveAccount(accountKey); onConfirm(event.target.checked); }} />
+      onChange={event => {
+        if (!event.target.checked) { approved.current = false; onConfirm(false); }
+        else if (ready()) { approveAccount(accountKey); onConfirm(true); }
+      }} />
       {numbered ? "Approve these captions and posting schedule." : "Approve this caption and posting schedule."}</label>
-    <button type="submit" className="project-button" disabled={!canSubmit || !confirmed || !rights || accounts.loading}>Add to queue</button>
+    {!confirmed && (unticked ? <p className="pub-missing" role="alert">Tick this box to approve, then add the link to the queue.</p>
+      : withdrawn && <p className="pub-missing" role="status">Something changed after you approved. Check it and approve again.</p>)}
+    <button type="submit" className="project-button" onClick={event => {
+      if (ready() && confirmed) return;
+      event.preventDefault();
+      if (!problem && !missing) { setUnticked(true); goTo("[name=confirmed]"); }
+    }}>Add to queue</button>
   </fieldset>;
 }
 
@@ -148,8 +190,10 @@ export function NumberedCaptions({ captions }) {
 }
 
 export function InstagramReceipt({ receipt, onAnother }) {
+  const { name, part } = entrySource(receipt);
   return <section className="pub project-notice queue-receipt" aria-labelledby="queue-receipt">
     <h2 id="queue-receipt" tabIndex={-1} ref={heading => heading?.focus()}>Link #{receipt.sequence} queued</h2>
+    <p>{name} video, {part ? `only ${part}` : "the whole of it"}</p>
     <p>{receipt.state === "needs_original"
       ? "Attach your original in the posting queue to start processing."
       : "You can close this tab. Check the posting queue for processing and post status."}</p>

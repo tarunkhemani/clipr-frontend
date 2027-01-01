@@ -4,7 +4,7 @@ import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
 import { answers, forPlatform, postProblem, similarText } from "./features/clips/clipPosts.js";
-import { fitsDescription, queueDestinations, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
+import { entrySource, fitsDescription, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -143,4 +143,44 @@ test("Queue questions name the place the post goes to", () => {
   assert.equal(forPlatform(text, "instagram"), text);
   assert.equal(forPlatform("Instagram gave no clear answer. The next Reels wait for this Reel.", "youtube"),
     "YouTube gave no clear answer. The next Shorts wait for this Short.");
+});
+
+test("the first missing answer is named, with the field to go to", () => {
+  const instagram = { platform: "instagram" }, youtube = { platform: "youtube" }, caption = text => {
+    try { return { text, metadata: reelCaption(text, false) }; } catch (error) { return { text, error: text && error.message }; }
+  };
+  const good = { destination: "both", instagram, youtube, short: { kids: "no", synthetic: "no" }, captions: [caption("Hi")], rights: true };
+  const missing = change => queueMissing({ ...good, ...change });
+  assert.equal(missing({}), null);
+  for (const [change, find, text] of [
+    [{ loading: true }, "[name=refresh-accounts]", /still being checked/], [{ error: "Renew the owner session." }, "[name=refresh-accounts]", /Renew the owner session/],
+    [{ instagram: undefined }, "[name=post-destination]", /Connect Instagram, or choose YouTube Shorts only/],
+    [{ instagram: undefined, destination: "instagram", youtube: undefined }, "[name=post-destination]", /^Connect Instagram, then refresh/],
+    [{ youtube: undefined }, "[name=post-destination]", /Connect your YouTube channel, or choose Instagram Reels only/],
+    [{ short: { kids: "", synthetic: "" } }, "[name=post-kids]", /made for kids/], [{ short: { kids: "no", synthetic: "" } }, "[name=post-synthetic]", /altered or synthetic/],
+    [{ captions: [caption("")] }, "[data-caption='1']", /^Write a caption, or tick "Post without a caption"/],
+    [{ captions: [caption("Hi"), caption(" ")] }, "[data-caption='2']", /caption for clip 2, or tick "Post clip 2 without/],
+    [{ captions: [caption("a<b")] }, "[data-caption='1']", /angle brackets/],
+    [{ captions: [caption("🌊".repeat(1500))] }, "[data-caption='1']", /YouTube description/],
+    [{ rights: false }, "[name=post-rights]", /rights/],
+  ]) {
+    const problem = missing(change);
+    assert.equal(problem?.find, find);
+    assert.match(problem.text, text);
+  }
+  // What only YouTube asks is not asked for Instagram.
+  assert.equal(missing({ destination: "instagram", youtube: undefined, short: { kids: "", synthetic: "" }, captions: [caption("🌊".repeat(1500))] }), null);
+  assert.equal(missing({ destination: "youtube", instagram: undefined }), null);
+});
+
+test("a queue entry shows its site, link and part", () => {
+  const id = "01a2c408-c5d8-7399-a5ae-94aa744f8f2f";
+  assert.deepEqual(entrySource({ video_id: "AbCdEfGhI_1" }), { name: "YouTube", url: "https://www.youtube.com/watch?v=AbCdEfGhI_1", label: "AbCdEfGhI_1", part: null });
+  assert.deepEqual(entrySource({ video_id: "twitch:123", source: { site: "twitch", url: "https://www.twitch.tv/videos/123", start_seconds: 0, end_seconds: 60 } }),
+    { name: "Twitch", url: "https://www.twitch.tv/videos/123", label: "twitch.tv/videos/123", part: "0:00:00 to 0:01:00" });
+  assert.deepEqual(entrySource({ video_id: "kick:" + id, source: { site: "kick", url: `https://kick.com/xqc/videos/${id}` } }),
+    { name: "Kick", url: `https://kick.com/xqc/videos/${id}`, label: `kick.com/xqc/videos/${id}`, part: null });
+  assert.equal(entrySource({ video_id: "AbCdEfGhI_1", source: { site: "youtube", url: "https://www.youtube.com/watch?v=AbCdEfGhI_1", start_seconds: 5, end_seconds: 9 } }).label, "AbCdEfGhI_1");
+  // Nothing but a known video address becomes a link.
+  assert.equal(entrySource({ video_id: "twitch:1", source: { site: "twitch", url: "javascript:alert(1)" } }).url, null);
 });

@@ -66,6 +66,17 @@ export function linkProblem(value, off = []) {
     ? `Use the link of a recorded ${name} stream, such as ${example}. Links to channels, live streams and ${name} clips do not work.` : null;
 }
 
+/** Why this link cannot wait in the posting queue, or null. Nobody watches that job start, so here every wrong link is explained. */
+export function queueLinkProblem(value, off = []) {
+  const { sites } = linkWords(off), streams = streamSites(off).join(" or ");
+  if (!value.trim()) return `Paste a ${sites} link here.`;
+  const known = linkProblem(value, off);
+  if (known) return known;
+  const video = linkedVideo(value), ids = video?.site === "youtube" ? new URL(value.trim()).searchParams.getAll("v") : [];
+  return video && ids.every(id => video.url.endsWith(`?v=${id}`)) ? null
+    : `Use the link of one YouTube video${streams ? `, or of a recorded ${streams} stream` : ""}.`;
+}
+
 // "#t=7200-14400" after a link: only that part of the video, in seconds. The same rule as in the backend.
 const LINKED = /#t=(\d{1,8})-(\d{1,8})\s*$/u;
 export function linkedPart(url) {
@@ -77,6 +88,12 @@ export function linkedPart(url) {
 export function draftPart(draft) {
   const start = draft.part_start_seconds ?? undefined, end = draft.part_end_seconds ?? undefined;
   return start === undefined && end === undefined ? linkedPart(draft.url ?? "") : { start, end };
+}
+
+/** The link of a draft together with its part, as the server compares it. A whole video keeps its link as it was written. */
+export function sourceLink(draft) {
+  const url = draft.url.trim(), part = draftPart(draft);
+  return part ? `${linkedVideo(url)?.url ?? url.replace(LINKED, "")}#t=${part.start ?? 0}-${part.end}` : url;
 }
 
 /** What to change in a draft for these times, or for the whole video without them. */

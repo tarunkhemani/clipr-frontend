@@ -12,7 +12,7 @@ import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { PartPicker, videoLengths } from "./PartPicker.jsx";
-import { draftPart, limitText, needsPart, partEdit, partProblem, partText, linkedVideo, linkProblem, linkWords } from "./videoPart.js";
+import { draftPart, limitText, needsPart, partEdit, partProblem, partText, linkedVideo, linkProblem, linkWords, queueLinkProblem } from "./videoPart.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { clipShortfall } from "../../jobPresentation.js";
@@ -62,8 +62,11 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
   const { include_gameplay: includeGameplay, gameplay } = draftGameplay(workspace.draft, last);
   const [optIn, setOptIn] = useState(false);
   const { job, submitting, setError } = feedback;
-  // A part is only for a link, and not yet for automatic posting.
-  const usesLink = !upload && !manualFile, picking = usesLink && !job && !optIn;
+  // A part is only for a link, and the simulation takes whole videos.
+  const usesLink = !upload && !manualFile, picking = usesLink && !job && !(simulation && optIn);
+  const publishing = simulation && optIn && !manualFile;
+  const instagramSelected = instagram && optIn && usesLink;
+  const queueing = publishing || instagramSelected;
   const videoId = linkedVideo(url)?.url ?? null, lastVideo = useRef(videoId);
   const [partWanted, setPartWanted] = useState(false), [badTimes, setBadTimes] = useState({}), [partForm, setPartForm] = useState(0), [checking, setChecking] = useState(null);
   const length = videoLengths.known(videoId);
@@ -78,14 +81,22 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     if (mounted.current) setChecking(current => current === videoId ? null : current);
     return found;
   }
-  useEffect(() => { if (picking && partOpen && videoId && !length) checkLength(); }, [picking, partOpen, videoId]);
+  // The queue has to know before a link waits in it. A link that is being typed can name several videos on the way.
+  const askLength = picking && (partOpen || instagramSelected) && videoId && !length;
+  useEffect(() => {
+    if (!askLength) return;
+    const wait = setTimeout(checkLength, partOpen ? 0 : 600);
+    return () => clearTimeout(wait);
+  }, [Boolean(askLength), partOpen, videoId]);
   const otherProblem = includeGameplay && !gameplay ? { text: "Choose which gameplay to use, or pick Clip only.", find: "[name=gameplay]" }
     : manualFile ? null
     : missingCustomDetail ? { text: "Describe the clips you want.", find: ".clip-style-fields textarea" }
     : unavailableStyle ? { text: "Pick a clip style this server offers.", find: ".project-notice button" }
     : invalidRange ? { text: "Minimum length must be at or below maximum length.", find: "#clip-min-duration" }
     : invalidLength ? { text: "Use whole seconds from 1 to 88.", find: ".clip-preferences input:invalid" } : null;
-  const problem = wrongPart ?? otherProblem;
+  const wrongLink = instagramSelected && !job ? queueLinkProblem(url, linksOff) : null;
+  const problem = (wrongLink && { text: wrongLink, find: "#clip-url" }) ?? wrongPart ?? otherProblem;
+  const [leftLink, setLeftLink] = useState(false);
   const invalidPreferences = Boolean(problem);
   const form = useRef(null);
   const [hint, setHint] = useState("");
@@ -116,15 +127,12 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     workspace.client.edit({ draft: { url: value, ...(another ? { part_start_seconds: undefined, part_end_seconds: undefined } : {}) } });
   }
   function chooseAutoPost(enabled) {
-    if (enabled && (partWanted || part)) changePart(null);
+    if (enabled && simulation && (partWanted || part)) changePart(null);
     setOptIn(enabled);
   }
 
   const [confirmed, setConfirmed] = useState(false);
   const [consent, setConsent] = useState(null);
-  const publishing = simulation && optIn && !manualFile;
-  const instagramSelected = instagram && optIn && !manualFile && !upload;
-  const queueing = publishing || instagramSelected;
   const status = usePublishingStatus(simulation && ["done", "partial"].includes(job?.status) ? job.job_id : null);
   useEffect(() => { setConfirmed(false); }, [upload, url, manualFile, instagram?.error]);
   const [starting, setStarting] = useState(false);
@@ -155,7 +163,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     if (busy) return;
     if (problem) { point(problem); return; }
     if (instagramSelected) {
-      if (!instagram.disabled && confirmed && consent && url.trim()) instagram.submit(consent, settle());
+      if (instagram.disabled || !confirmed || !consent) return;
+      if (!part && longestVideo && !length?.seconds) startWhole();
+      else start.current();
       return;
     }
     if (publishing) {
@@ -189,7 +199,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     if (!mounted.current) return;
     setStarting(false);
     if (needsPart(found, longestVideo)) setTooLong(count => count + 1);
-    else startJob.current();
+    else start.current();
   }
   const [tooLong, setTooLong] = useState(0);
   useEffect(() => {
@@ -197,9 +207,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
     field?.focus({ preventScroll: true });
     field?.scrollIntoView({ block: "center" });
   }, [tooLong]);
-  // The page can have changed while the length was asked, so the job starts with what it is given now.
-  const startJob = useRef(onSubmit);
-  startJob.current = onSubmit;
+  // The page can have changed while the length was asked, so the job or queue entry starts with what it is given now.
+  const start = useRef(null);
+  start.current = instagramSelected ? () => { if (!instagram.disabled && confirmed && consent) instagram.submit(consent, settle()); } : () => onSubmit();
   const reset = onReset;
   const isProcessing = job && (job.status === "pending" || job.status === "processing");
   const isDone = job && (job.status === "done" || job.status === "partial");
@@ -227,7 +237,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       <JobFeedback {...feedback} onReset={onEditDraft} clipsShown={hasClips} />
       {!job && (
         <form style={s.inputSection} className="creation-form" ref={form} onSubmit={handleSubmit}
-          onChange={event => { setHint(""); if (event.target.name !== "confirmed") setConfirmed(false); }}>
+          onChange={event => { if (event.target.name !== "confirmed") { setHint(""); setConfirmed(false); } }}>
           {instagram && !manualFile && !upload && <div className="pub pub-switch">
             <div className="pub-row">
               <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
@@ -235,7 +245,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
               <RouteLink className="project-back" href="/publishing">View posting queue</RouteLink>
             </div>
             {instagramSelected && <p>{!instagramPublicPosting && "Public sending is off. "}
-              Use a YouTube link you have permission to clip and republish. You can attach an original from the queue. Auto-posting always uses the whole video.</p>}
+              Use a {linkWords(linksOff).sites} link you have permission to clip and republish. You can attach an original from the queue.</p>}
           </div>}
           {simulation && !manualFile && <div className="pub pub-switch">
             <label className="pub-check"><input type="checkbox" checked={optIn} disabled={busy}
@@ -249,16 +259,17 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
           </div>}
           {!upload && !manualFile && <>
-            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : `${linkWords(linksOff).sites} link`}</label>
+            <label style={s.sectionTitle} htmlFor="clip-url">{publishing ? "YouTube link" : `${linkWords(linksOff).sites} link`}</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : linkWords(linksOff).example}
-                value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={publishing ? "https://youtube.com/watch?v=..." : linkWords(linksOff).example}
+                value={url} disabled={busy} onChange={event => { setLeftLink(false); changeLink(event.target.value); }}
+                onBlur={() => setLeftLink(true)} aria-invalid={Boolean(wrongLink && url.trim() && leftLink) || undefined} />
               {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
-            {!queueing && <PartPicker key={partForm} open={partOpen} part={part} bad={badTimes} length={length} checking={checking === videoId && videoId !== null}
-              longest={longestVideo} problem={wrongPart} showProblem={Boolean(hint)} disabled={busy}
+            {!publishing && <PartPicker key={partForm} open={partOpen} part={part} bad={badTimes} length={length} checking={checking === videoId && videoId !== null}
+              longest={longestVideo} problem={wrongPart} showProblem={Boolean(hint)} showLength={Boolean(instagramSelected)} disabled={busy}
               onOpen={open => changePart(open ? {} : null)} onChange={changePart} />}
-            {hint && !queueing && <p className="form-problem" role="alert">{hint}</p>}
+            {(hint && !publishing) || (wrongLink && url.trim() && leftLink) ? <p className="form-problem" role="alert">{hint || wrongLink}</p> : null}
           </>}
           {!instagramSelected && (canUpload || upload || manualFile) && <div className="clip-device-source">
             <label className="clip-file-choice"><input type="checkbox" checked={manualFile} disabled={busy}
@@ -309,11 +320,12 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
                   : invalidLength ? "Use whole seconds from 1 to 88." : "Leave lengths blank to fit the moment, from 8 to 88 seconds. A quick moment can be shorter."}
               </p>
           </fieldset>}
-          {queueing && problem && <p className="form-problem" role="status">{problem.text}</p>}
+          {queueing && otherProblem && <p className="form-problem" role="status">{otherProblem.text}</p>}
           {publishing && <PublishingOptions draft={workspace.draft} confirmed={confirmed} onConfirm={setConfirmed}
             disabled={busy || invalidPreferences || (upload ? fileDisabled : disabled)} />}
-          {instagramSelected && <InstagramQueueOptions source={url} maxClips={count ?? 5} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
-            disabled={busy || instagram.disabled} canSubmit={Boolean(consent && url.trim() && !invalidPreferences)} />}
+          {instagramSelected && <InstagramQueueOptions source={linkedVideo(url)?.url ?? url.trim()} site={linkedVideo(url)?.name} maxClips={count ?? 5} confirmed={confirmed} onConfirm={setConfirmed} onConsent={setConsent}
+            disabled={busy || instagram.disabled} problem={problem} onPoint={point} />}
+          {starting && instagramSelected && <p role="status">Checking how long this video is…</p>}
           {instagram?.busy && <p role="status">Checking the saved queue receipt…</p>}
           {instagram?.error && <div className="project-notice" role="alert">{instagram.error}
             {instagram.retry && <div className="pub-actions"><button type="button" className="project-button subtle"

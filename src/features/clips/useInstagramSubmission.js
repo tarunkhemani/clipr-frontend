@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { browserStorage, localClientId, newSubmissionId, readStored, writeStored } from "../../submissionIdentity.js";
 import { instagramApi, ownerRead } from "./instagramQueue.js";
+import { sourceLink } from "./videoPart.js";
 
 const receiptContract = "InstagramQueueReceipt";
 
@@ -77,7 +78,7 @@ export function useInstagramSubmission(projectId, enabled, workspace) {
       }
       remember(identity.current || { client_id: localClientId(storage), idempotency_key: newSubmissionId() });
       const body = { ...identity.current, expected_revision: saved.project.current_revision,
-        source_url: saved.draft.url.trim(), consent };
+        source_url: sourceLink(saved.draft), consent };
       try {
         return await instagramApi(`projects/${projectId}/queue`,
           { method: "POST", signal, body, contract: receiptContract });

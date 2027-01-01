@@ -41,7 +41,7 @@ export default function App() {
           <RouteLink style={navStyle(activeKind === "template")} aria-current={activeKind === "template" ? "location" : undefined} href={newProjectHref("template")}><span aria-hidden="true">🎬</span> AI SHORTS CREATOR</RouteLink>
           <RouteLink style={navStyle(activeKind === "story")} aria-current={activeKind === "story" ? "location" : undefined} href={newProjectHref("story")}><span aria-hidden="true">📝</span> SCRIPT TO VIDEO</RouteLink>
           {capabilities.data?.instagram_queue && <RouteLink style={navStyle(route.page === "publishing")}
-            aria-current={route.page === "publishing" ? "page" : undefined} href="/publishing">INSTAGRAM QUEUE</RouteLink>}
+            aria-current={route.page === "publishing" ? "page" : undefined} href="/publishing">POSTING QUEUE</RouteLink>}
         </nav>
       </header>
       <main id="main-content" ref={main} tabIndex={-1} style={s.main} className="app-main">

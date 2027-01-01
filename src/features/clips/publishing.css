@@ -30,6 +30,8 @@
 .pub-slots li { flex: 1 0 120px; border-top: 1px solid var(--project-accent); padding: 0 4px 8px 0; font-variant-numeric: tabular-nums; }
 .pub-slots li::before { content: ""; display: block; width: 8px; height: 8px; background: var(--project-accent); margin-top: -4px; border-radius: 50%; }
 .pub .pub-reason, .pub [role=alert] { color: #ffb894; }
+.pub .pub-missing { color: #ffb894; }
+.pub select[aria-invalid=true] { border-color: #ffb894; }
 .pub-actions, .pub-settings button[type=submit] { margin-top: 12px; }
 .pub-summary { margin-bottom: 18px; }
 .pub-delivery { padding: 0 0 8px 12px; border-left: 2px solid var(--project-rule); }
@@ -82,6 +84,7 @@
 .post-clip .post-account { color: var(--project-text); }
 .post-repeat, .queue-question { margin: 12px 0; padding: 10px 12px; border-inline-start: 2px solid #ffb894; background: var(--project-surface); }
 .post-repeat ul, .queue-repeat ul { margin: 6px 0; padding-inline-start: 18px; }
+.queue-source { color: var(--project-muted); overflow-wrap: anywhere; min-width: 0; }
 .queue-clip-title { color: var(--project-muted); }
 @media (max-width: 560px) {
   .post-clip .project-button { min-height: 44px; box-sizing: border-box; align-content: center; }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, linkedVideo, linkProblem, linkWords } from "./features/clips/videoPart.js";
+import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, queueLinkProblem, sourceLink, sourceTimes, linkedVideo, linkProblem, linkWords } from "./features/clips/videoPart.js";
 
 const video = "https://www.youtube.com/watch?v=AbCdEfGhI_1";
 
@@ -113,4 +113,25 @@ test("a length is asked once, and not knowing it never stops a job", async () =>
   assert.ok(needsPart(await lengths.ask("c", video), 10800));
   lengths.tooLong("a");
   assert.equal(lengths.known("a").seconds, 20703);
+});
+
+test("a confirmed link names the chosen part, as the server compares it", () => {
+  const stream = "https://www.twitch.tv/videos/123";
+  assert.equal(sourceLink({ url: " https://m.twitch.tv/videos/123?t=1h ", part_start_seconds: 7200, part_end_seconds: 14400 }), stream + "#t=7200-14400");
+  assert.equal(sourceLink({ url: stream, part_end_seconds: 60 }), stream + "#t=0-60");
+  assert.equal(sourceLink({ url: stream + "#t=1-2" }), stream + "#t=1-2");
+  assert.equal(sourceLink({ url: stream + "#t=1-2", part_start_seconds: 5, part_end_seconds: 9 }), stream + "#t=5-9");
+  // A whole video keeps the link as it was written, so a repeated request stays the same one.
+  assert.equal(sourceLink({ url: " https://youtu.be/AbCdEfGhI_1?t=5 " }), "https://youtu.be/AbCdEfGhI_1?t=5");
+});
+
+test("before a link is queued, every wrong link is explained", () => {
+  for (const url of [video, "https://youtu.be/AbCdEfGhI_1", "https://twitch.tv/videos/12", "https://kick.com/xqc/videos/01a2c408-c5d8-7399-a5ae-94aa744f8f2f"]) assert.equal(queueLinkProblem(url), null, url);
+  assert.match(queueLinkProblem(" "), /^Paste a YouTube, Twitch or Kick link here/);
+  for (const url of ["hello", "https://example.com/v", "https://www.youtube.com/@channel", "https://www.youtube.com/playlist?list=PL1", "https://youtu.be/AbCdEfGhI_1?v=AbCdEfGhI_2"]) {
+    assert.match(queueLinkProblem(url), /one YouTube video, or of a recorded Twitch or Kick stream/, url);
+  }
+  assert.match(queueLinkProblem("https://kick.com/xqc"), /recorded Kick stream/);
+  assert.match(queueLinkProblem("https://twitch.tv/videos/12", ["twitch"]), /switched off/);
+  assert.match(queueLinkProblem("hello", ["twitch", "kick"]), /^Use the link of one YouTube video\.$/);
 });

@@ -23,8 +23,8 @@ function TimeInput({ id, label, value, placeholder, disabled, invalid, onChange 
   </div>;
 }
 
-/** `part` has the chosen times. `length` is what is known about the video, and `checking` says that it is being asked. */
-export function PartPicker({ open, part, bad, length, checking, longest, problem, showProblem, disabled, onOpen, onChange }) {
+/** `part` has the chosen times. `length` is what is known about the video, `checking` says that it is being asked, and `showLength` says it also for a whole video. */
+export function PartPicker({ open, part, bad, length, checking, longest, problem, showProblem, showLength, disabled, onOpen, onChange }) {
   const needed = needsPart(length, longest);
   const complete = !problem && part?.end !== undefined;
   const about = checking ? "Checking how long this video is…"
@@ -36,6 +36,7 @@ export function PartPicker({ open, part, bad, length, checking, longest, problem
     <legend>Part of the video</legend>
     <label className="clip-file-choice"><input type="checkbox" checked={open} disabled={disabled || needed}
       onChange={event => onOpen(event.target.checked)} />Use only part of this video</label>
+    {!open && showLength && <p role="status">{about}</p>}
     {open && <>
       <p role="status">{about}</p>
       <div className="clip-part-times">

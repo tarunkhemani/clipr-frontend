@@ -1,5 +1,6 @@
 import { PROJECT_API_BASE } from "../../api/config.js";
 import { checked } from "../../projectClient.js";
+import { linkedVideo, partText } from "./videoPart.js";
 
 export async function instagramApi(path, { method = "GET", body, signal = AbortSignal.timeout(30000), contract } = {}) {
   const url = new URL(`${PROJECT_API_BASE}/publishing/${path}`, location.origin);
@@ -56,6 +57,34 @@ export function queueDestinations(destination, instagram, youtube, short) {
     ...(destination !== "instagram" && { youtube: { account: target(youtube), visibility: short.visibility,
       made_for_kids: short.kids === "yes", contains_synthetic_media: short.synthetic === "yes" } }),
   };
+}
+
+/** The first answer that is missing before a link can be approved for posting, and the field it belongs to. */
+export function queueMissing({ loading, error, destination, instagram, youtube, short, captions, rights }) {
+  const at = (find, text) => ({ find, text });
+  if (loading) return at("[name=refresh-accounts]", "Your accounts are still being checked. Try again in a moment.");
+  if (error) return at("[name=refresh-accounts]", `${error} Then refresh the accounts.`);
+  if (destination !== "youtube" && !instagram) return at("[name=post-destination]", youtube
+    ? "Connect Instagram, or choose YouTube Shorts only." : "Connect Instagram, then refresh the accounts.");
+  if (destination !== "instagram" && !youtube) return at("[name=post-destination]", "Connect your YouTube channel, or choose Instagram Reels only.");
+  if (destination !== "instagram" && !short.kids) return at("[name=post-kids]", "Answer whether these Shorts are made for kids.");
+  if (destination !== "instagram" && !short.synthetic) return at("[name=post-synthetic]", "Answer whether these Shorts show realistic altered or synthetic media.");
+  for (const [index, { text = "", error: wrong, metadata }] of captions.entries()) {
+    const find = `[data-caption='${index + 1}']`, one = captions.length === 1;
+    if (!metadata) return at(find, (text.trim() && wrong) || `Write a caption${one ? "" : ` for clip ${index + 1}`}, or tick "Post ${one ? "" : `clip ${index + 1} `}without a caption".`);
+    if (destination !== "instagram" && !fitsDescription(metadata.reel_caption)) return at(find, "Shorten the caption to fit a YouTube description.");
+  }
+  return rights ? null : at("[name=post-rights]", "Confirm that you have the rights to publish clips from this video.");
+}
+
+const siteNames = { youtube: "YouTube", twitch: "Twitch", kick: "Kick" };
+
+/** What a queue entry was made from. Entries for a whole YouTube video only carry its ID. */
+export function entrySource({ video_id, source }) {
+  const asked = source ?? { site: "youtube", url: `https://www.youtube.com/watch?v=${video_id}` };
+  const url = linkedVideo(asked.url)?.url ?? null;
+  return { name: siteNames[asked.site] ?? "Video", url, label: asked.site === "youtube" ? url?.split("?v=")[1] ?? video_id : url?.replace(/^https:\/\/(?:www\.)?/u, "") ?? video_id,
+    part: asked.end_seconds == null ? null : partText({ start_seconds: asked.start_seconds ?? 0, end_seconds: asked.end_seconds }) };
 }
 
 export function shortLink(value) {

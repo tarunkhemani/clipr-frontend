@@ -6,7 +6,7 @@ import { RouteLink } from "../projects/RouteLink.jsx";
 import { formatSlot } from "./publishing.js";
 import { NumberedCaptions, ReelCaptionFields } from "./Publishing.jsx";
 import { answers, forPlatform, similarText } from "./clipPosts.js";
-import { instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
+import { entrySource, instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
 import "./publishing.css";
 
 const stateLabels = {
@@ -24,6 +24,10 @@ const reasons = {
   publishing_original_required: "Attach a copy of your original video.",
   publishing_original_conflict: "Check the original attached to this link.",
   publishing_disabled: "Pending posts were cancelled.",
+  link_site_off: "Links to this site are switched off on this Clipr.",
+  import_too_long: "The video is too long to use whole. Queue the link again with a part of it.",
+  import_part_invalid: "The chosen part does not work. Queue the link again with another part.",
+  import_part_outside_video: "The chosen part is outside the video. Queue the link again with another part.",
   source_ineligible: "The original is no longer eligible.",
   destination_not_authorized: "One approved account is no longer connected, so nothing was scheduled there.",
   staged_media_expired: "The private copy expired.",
@@ -129,12 +133,13 @@ function Reel({ item, mutate }) {
   </li>;
 }
 
-function AttachOriginal({ mutate }) {
+function AttachOriginal({ mutate, part }) {
   const [asset, setAsset] = useState(null), [rights, setRights] = useState(false), [uploading, setUploading] = useState(false);
   return <form className="queue-attach" onSubmit={event => {
     event.preventDefault();
     if (asset && rights && !uploading) mutate.send("/original", { asset_id: asset, rights_confirmed: true });
   }}>
+    {part && <p>Attach a file with only {part} of the video.</p>}
     <VideoUpload purpose="source" assetId={asset} automatic waitForConsent disabled={mutate.busy}
       onBusy={setUploading} onChange={value => { setAsset(value); setRights(false); }} />
     <label className="pub-check"><input type="checkbox" checked={rights} disabled={!asset || uploading || mutate.busy}
@@ -145,7 +150,7 @@ function AttachOriginal({ mutate }) {
 
 function Entry({ entry, refresh }) {
   const { clip, receipt, position, processing_state, stage, processing_reason, reels, reel_state, reel_actions, holds } = entry;
-  const { sequence, project_id, job_id, video_id } = receipt;
+  const { sequence, project_id, job_id } = receipt, source = clip ? null : entrySource(receipt);
   const [busy, setBusy] = useState(false), [error, setError] = useState(""), [confirm, setConfirm] = useState(null);
   const locked = useRef(false);
   const ownerActions = {
@@ -177,8 +182,8 @@ function Entry({ entry, refresh }) {
     <header className="queue-entry-header">
       <h2 id={`queue-link-${sequence}`}>{clip ? "Clip" : "Link"} #{sequence}</h2>
       {clip ? <span className="queue-clip-title">{clip.title}</span>
-        : <a className="project-back" href={`https://www.youtube.com/watch?v=${encodeURIComponent(video_id)}`}
-          rel="noreferrer" target="_blank">{video_id} ↗</a>}
+        : <span className="queue-source">{source.name} · {source.url
+          ? <a className="project-back" href={source.url} rel="noreferrer" target="_blank">{source.label} ↗</a> : source.label}</span>}
       <RouteLink className="project-back" href={projectHref(project_id, clip ? { jobId: clip.source_job_id } : job_id ? { jobId: job_id } : { draftView: true })}>
         {job_id ? "Open clips" : "Open project"}
       </RouteLink>
@@ -187,11 +192,12 @@ function Entry({ entry, refresh }) {
       <section>
         <h3>{clip ? "Copy for Instagram" : "Clip processing"}</h3>
         <p className="queue-status">{clip && processing_state === "completed" ? "Ready" : stateLabel(processing_state)}</p>
+        {source && <p>{source.part ? `Only ${source.part} of the video` : "The whole video"}</p>}
         {position != null && <p>Position {position} in the processing queue</p>}
         {stage && ["running", "stopping", "failed"].includes(processing_state) && <p>{stageLabels[stage] || humanize(stage)}</p>}
         {clip ? <p>Clip {clip.clip_number}, posted by you after it was finished</p> : <p>Up to {entry.max_clips} {entry.max_clips === 1 ? "clip" : "clips"} · Subtitles {entry.subtitles ? "on" : "off"}</p>}
         {processing_reason && <p className="pub-reason">{why(processing_reason)}</p>}
-        {receipt.state === "needs_original" && entry.account_connected && <AttachOriginal mutate={ownerActions} />}
+        {receipt.state === "needs_original" && entry.account_connected && <AttachOriginal mutate={ownerActions} part={source?.part} />}
         {waiting && <button className="project-button subtle" type="button" disabled={busy}
           onClick={() => setConfirm("link")}>Cancel waiting link</button>}
       </section>
