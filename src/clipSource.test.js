@@ -22,5 +22,8 @@ test("a saved result belongs to the same video and the same part of it", () => {
   assert.ok(same({ url: "https://twitch.tv/videos/2960555530?t=5s", ...part }, `${stream}#t=7200-14400`));
   assert.ok(!same({ url: "https://twitch.tv/videos/2960555531" }, stream));
   assert.ok(!same({ url: stream }, video));
+  const kick = "https://kick.com/xqc/videos/01a2c408-c5d8-7399-a5ae-94aa744f8f2f";
+  assert.ok(same({ url: "https://www.kick.com/xQc/videos/01a2c408-c5d8-7399-a5ae-94aa744f8f2f?t=5", ...part }, `${kick}#t=7200-14400`));
+  assert.ok(!same({ url: kick }, `${kick}#t=7200-14400`));
   assert.ok(!same({ url: "https://youtu.be/Different_1", ...part }, `${video}#t=7200-14400`));
 });

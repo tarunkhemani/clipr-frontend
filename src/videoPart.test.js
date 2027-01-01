@@ -43,6 +43,21 @@ test("only links to one video have an identity", () => {
   }
 });
 
+test("a Kick link names its channel and recording", () => {
+  const id = "01a2c408-c5d8-7399-a5ae-94aa744f8f2f", stream = `https://kick.com/xqc/videos/${id}`;
+  for (const url of [stream, ` http://www.kick.com/xQc/videos/${id}/?t=60 `, `https://kick.com/xqc/videos/${id.toUpperCase()}`, stream + "#t=1-2"]) {
+    assert.deepEqual(linkedVideo(url), { site: "kick", name: "Kick", url: stream });
+    assert.equal(linkProblem(url), null);
+  }
+  for (const url of ["https://kick.com/xqc", "https://kick.com/xqc/videos", `https://kick.com/video/${id}`, `${stream}/x`, `${stream}0`, "https://kick.com/xqc?clip=clip_01GY",
+    "https://kick.com/xqc/videos/123", `https://player.kick.com/xqc/videos/${id}`, `https://kick.com/x%2Fy/videos/${id}`]) {
+    assert.equal(linkedVideo(url), null, url);
+    assert.match(linkProblem(url), /recorded Kick stream.*Kick clips do not work/, url);
+  }
+  for (const url of [stream.replace("//", "//a@"), stream.replace(".com", ".com:443"), stream.replace("//", "//evil"), stream.replace(".com", ".com.evil.invalid")]) assert.equal(linkedVideo(url), null, url);
+  assert.equal(linkProblem("https://evilkick.com/xqc"), null);
+});
+
 test("a Twitch link that is not a recording is explained beside the link", () => {
   for (const url of ["https://www.twitch.tv/monstercat", " https://clips.twitch.tv/abc ", "https://www.twitch.tv/videos/12a"]) assert.match(linkProblem(url), /recorded Twitch stream/, url);
   for (const url of ["", "twitch", video, "https://twitch.tv/videos/12", "https://eviltwitch.tv/x", "https://www.youtube.com/@channel"]) assert.equal(linkProblem(url), null, url);

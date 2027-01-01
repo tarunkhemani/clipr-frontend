@@ -175,7 +175,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       return;
     }
     if (manualFile) { setError("Choose a source video to review."); return; }
-    if (!url.trim()) { point({ text: "Paste a YouTube or Twitch link here, or choose a video file below.", find: "#clip-url" }); return; }
+    if (!url.trim()) { point({ text: "Paste a YouTube, Twitch or Kick link here, or choose a video file below.", find: "#clip-url" }); return; }
     if (linkProblem(url)) { point({ text: linkProblem(url), find: "#clip-url" }); return; }
     if (disabled) return;
     settle();
@@ -249,9 +249,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
           </div>}
           {!upload && !manualFile && <>
-            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : "YouTube or Twitch link"}</label>
+            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : "YouTube, Twitch or Kick link"}</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : "https://youtube.com/watch?v=... or https://twitch.tv/videos/..."}
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : "A YouTube video, or a recorded Twitch or Kick stream"}
                 value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
               {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>
@@ -355,7 +355,7 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             : <button type="button" className="job-button" disabled={fileDisabled || uploading || feedback.canRecover}
               onClick={() => onReselect(job.job_id, replacementId)}>Find clips from this file</button>)}
           <div className="clip-recovery-links">
-            {linkedVideo(url)?.site !== "twitch" &&
+            {(linkedVideo(url)?.site ?? "youtube") === "youtube" &&
               <a href="https://support.google.com/youtube/answer/56100" target="_blank" rel="noreferrer">How to download your own YouTube upload</a>}
             <button type="button" className="project-button subtle" disabled={busy} onClick={onEditDraft}>Return to saved input</button>
           </div>

@@ -34,6 +34,10 @@ export function linkedVideo(value) {
     const stream = /^\/videos\/([1-9]\d{0,19})\/?$/u.exec(url.pathname)?.[1];
     return stream ? { site: "twitch", name: "Twitch", url: `https://www.twitch.tv/videos/${stream}` } : null;
   }
+  if (["kick.com", "www.kick.com"].includes(url.hostname)) {
+    const [, channel, recording] = /^\/([\w-]{1,100})\/videos\/([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\/?$/iu.exec(url.pathname) ?? [];
+    return recording ? { site: "kick", name: "Kick", url: `https://kick.com/${channel}/videos/${recording}`.toLowerCase() } : null;
+  }
   let id;
   if (url.hostname === "youtu.be") id = url.pathname.slice(1);
   else if (["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"].includes(url.hostname)) {
@@ -43,11 +47,14 @@ export function linkedVideo(value) {
   return /^[A-Za-z0-9_-]{11}$/u.test(id ?? "") ? { site: "youtube", name: "YouTube", url: `https://www.youtube.com/watch?v=${id}` } : null;
 }
 
-/** What to paste instead of a Twitch channel, live stream or clip. The server explains every other wrong link. */
+const STREAM_SITES = [["twitch.tv", "Twitch", "https://www.twitch.tv/videos/123456789"], ["kick.com", "Kick", "https://kick.com/channel/videos/01a2b3c4-..."]];
+
+/** What to paste instead of a Twitch or Kick channel, live stream or clip. The server explains every other wrong link. */
 export function linkProblem(value) {
   const input = value.trim(), host = URL.canParse(input) ? new URL(input).hostname : "";
-  return (host === "twitch.tv" || host.endsWith(".twitch.tv")) && !linkedVideo(input)
-    ? "Use the link of a recorded Twitch stream, such as https://www.twitch.tv/videos/123456789. Links to channels, live streams and Twitch clips do not work." : null;
+  const [, name, example] = STREAM_SITES.find(([site]) => host === site || host.endsWith(`.${site}`)) ?? [];
+  return name && !linkedVideo(input)
+    ? `Use the link of a recorded ${name} stream, such as ${example}. Links to channels, live streams and ${name} clips do not work.` : null;
 }
 
 // "#t=7200-14400" after a link: only that part of the video, in seconds. The same rule as in the backend.
