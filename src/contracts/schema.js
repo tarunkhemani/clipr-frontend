@@ -8898,6 +8898,11 @@ export default {
           "const": "public",
           "title": "Visibility",
           "type": "string"
+        },
+        "hashtags": {
+          "default": "",
+          "title": "Hashtags",
+          "type": "string"
         }
       },
       "required": [

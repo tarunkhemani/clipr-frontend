@@ -31,7 +31,8 @@
 .pub-slots li::before { content: ""; display: block; width: 8px; height: 8px; background: var(--project-accent); margin-top: -4px; border-radius: 50%; }
 .pub .pub-reason, .pub [role=alert] { color: #ffb894; }
 .pub .pub-missing { color: #ffb894; }
-.pub select[aria-invalid=true] { border-color: #ffb894; }
+.pub :is(select, input)[aria-invalid=true] { border-color: #ffb894; }
+.pub-hashtags { margin-block: 10px; }
 .pub-actions, .pub-settings button[type=submit] { margin-top: 12px; }
 .pub-summary { margin-bottom: 18px; }
 .pub-delivery { padding: 0 0 8px 12px; border-left: 2px solid var(--project-rule); }

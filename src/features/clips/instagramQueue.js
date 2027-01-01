@@ -1,5 +1,6 @@
 import { PROJECT_API_BASE } from "../../api/config.js";
 import { checked } from "../../projectClient.js";
+import { browserStorage, readStored, writeStored } from "../../submissionIdentity.js";
 import { linkedVideo, partText } from "./videoPart.js";
 
 export async function instagramApi(path, { method = "GET", body, signal = AbortSignal.timeout(30000), contract } = {}) {
@@ -33,6 +34,27 @@ export async function ownerRead(load, signal) {
   }
 }
 
+// Hindi vowel signs are marks (\p{M}), and a word can hold joiners.
+const hashtagsIn = text => text.match(/(?<![\p{L}\p{N}_])#[\p{L}\p{N}_][\p{L}\p{N}\p{M}_\u200c\u200d]*/gu) || [];
+
+/** What is typed in the hashtag box, as the post shows it: "gaming, Valorant" becomes "#gaming #Valorant". */
+export function cleanHashtags(typed) {
+  const seen = new Map();
+  for (const word of typed.normalize("NFC").split(/[\s,;#]+/u)) {
+    const name = [...word.replace(/[^\p{L}\p{N}\p{M}_\u200c\u200d]/gu, "").replace(/^[\p{M}\u200c\u200d]+/u, "")].slice(0, 100).join("");
+    if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), "#" + name);
+  }
+  return [...seen.values()].join(" ");
+}
+
+// Remembered in this browser only.
+const HASHTAGS = "clipr:hashtags";
+export function lastHashtags(storage = browserStorage()) {
+  const saved = readStored(storage, HASHTAGS);
+  return typeof saved === "string" ? cleanHashtags(saved) : "";
+}
+export const keepHashtags = (hashtags, storage = browserStorage()) => writeStored(storage, HASHTAGS, hashtags);
+
 export function reelCaption(text, blank) {
   const reel_caption = text.replace(/\r\n?/gu, "\n");
   if (blank ? Boolean(reel_caption) : !reel_caption.trim()) {
@@ -41,7 +63,7 @@ export function reelCaption(text, blank) {
   if ([...reel_caption].length > 2200 || /[<>\p{Cs}]|(?:(?!\n)\p{Cc})/u.test(reel_caption)) {
     throw new Error("Use up to 2,200 characters. Remove angle brackets and unsupported characters.");
   }
-  if ((reel_caption.match(/(?<![\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu) || []).length > 5) {
+  if (hashtagsIn(reel_caption).length > 5) {
     throw new Error("Use up to five hashtags in the Reel caption.");
   }
   return { reel_caption, without_caption: blank, visibility: "public" };
@@ -54,18 +76,37 @@ export const fitsDescription = text => new TextEncoder().encode(text).length <= 
 const WRITTEN = { written_by: "clipr", visibility: "public" };
 export const hasWritten = metadata => [metadata].flat().some(caption => "written_by" in caption);
 
-/** One caption field of a queued link. What is typed wins over a caption by Clipr. */
-export function chosenCaption({ text = "", blank = false } = {}, { byClipr = false, toYouTube = false }) {
-  if (byClipr && !blank && !text.trim()) return { text, blank, metadata: WRITTEN };
+/**
+ * One caption field. What is typed wins over a caption by Clipr. `hashtags` come from cleanHashtags and go below either,
+ * but not below a post without a caption. `alone` lets them go out without a text. `number` names the clip in a message.
+ */
+export function chosenCaption({ text = "", blank = false } = {}, { byClipr = false, toYouTube = false, hashtags = "", alone = false, number }) {
+  const own = blank || !hashtags ? [] : hashtags.split(" "), typed = Boolean(text.trim());
+  const tooMany = (inText, all) => ({ text, blank, hashtagError: inText
+    ? `Use up to five hashtags in one post. ${number ? `The caption of clip ${number}` : "The caption"} already has ${inText}, which makes ${all}.`
+    : `Use up to five hashtags. These are ${all}.` });
+  if (byClipr && !blank && !typed) {
+    return own.length > 5 ? tooMany(0, own.length) : { text, blank, metadata: own.length ? { ...WRITTEN, hashtags } : WRITTEN };
+  }
   try {
-    const metadata = reelCaption(blank ? "" : text, blank);
+    let full = blank ? "" : text;
+    if (own.length && (typed || alone)) {
+      if (typed) reelCaption(text, false); // What is wrong with the caption itself comes first.
+      const inText = hashtagsIn(text.normalize("NFC")).map(tag => tag.toLowerCase());
+      const added = own.filter(tag => !inText.includes(tag.toLowerCase()));
+      if (added.length && inText.length + added.length > 5) return tooMany(inText.length, inText.length + added.length);
+      if (added.length) full = [typed && text.trimEnd(), added.join(" ")].filter(Boolean).join("\n\n");
+      if ([...full.replace(/\r\n?/gu, "\n")].length > 2200) throw new Error("Shorten the caption. With your hashtags it is longer than 2,200 characters.");
+    }
+    const metadata = reelCaption(full, blank);
     return { text, blank, metadata, error: toYouTube && !fitsDescription(metadata.reel_caption) && "Shorten the caption to fit a YouTube description." };
   } catch (error) {
     return { text, blank, error: text && error.message };
   }
 }
 
-export const captionText = caption => "written_by" in caption ? "Clipr writes this caption from the clip’s title when the clip is finished."
+export const captionText = caption => "written_by" in caption
+  ? ["Clipr writes this caption from the clip’s title when the clip is finished.", caption.hashtags].filter(Boolean).join("\n\n")
   : caption.without_caption ? "No caption" : caption.reel_caption;
 
 export function queueDestinations(destination, instagram, youtube, short) {
@@ -87,11 +128,14 @@ export function queueMissing({ loading, error, destination, instagram, youtube, 
   if (destination !== "instagram" && !youtube) return at("[name=post-destination]", "Connect your YouTube channel, or choose Instagram Reels only.");
   if (destination !== "instagram" && !short.kids) return at("[name=post-kids]", "Answer whether these Shorts are made for kids.");
   if (destination !== "instagram" && !short.synthetic) return at("[name=post-synthetic]", "Answer whether these Shorts show realistic altered or synthetic media.");
-  for (const [index, { text = "", error: wrong, metadata }] of captions.entries()) {
+  for (const [index, { text = "", error: wrong, metadata, hashtagError }] of captions.entries()) {
+    if (hashtagError) continue;
     const find = `[data-caption='${index + 1}']`, one = captions.length === 1;
     if (!metadata) return at(find, (text.trim() && wrong) || `Write a caption${one ? "" : ` for clip ${index + 1}`}, or tick "Post ${one ? "" : `clip ${index + 1} `}without a caption".`);
     if (destination !== "instagram" && !hasWritten(metadata) && !fitsDescription(metadata.reel_caption)) return at(find, "Shorten the caption to fit a YouTube description.");
   }
+  const { hashtagError } = captions.find(caption => caption.hashtagError) ?? {};
+  if (hashtagError) return at("[name=hashtags]", hashtagError);
   return rights ? null : at("[name=post-rights]", "Confirm that you have the rights to publish clips from this video.");
 }
 

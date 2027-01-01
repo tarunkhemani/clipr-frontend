@@ -4,7 +4,7 @@ import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
 import { answers, forPlatform, notReady, placeProblem, postMissing, similarText, startTitle, titleProblem } from "./features/clips/clipPosts.js";
-import { captionText, chosenCaption, entrySource, fitsDescription, hasWritten, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
+import { captionText, chosenCaption, cleanHashtags, entrySource, fitsDescription, hasWritten, keepHashtags, lastHashtags, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -68,6 +68,63 @@ test("Clipr writes the captions that nobody typed, and the contract knows them",
   assert.match(captionText(written), /Clipr writes this/u);
   assert.equal(captionText(reelCaption("", true)), "No caption");
   assert.equal(captionText(reelCaption("Mine", false)), "Mine");
+});
+
+test("typed hashtags become clean, and repeats go", () => {
+  for (const [typed, clean] of [["gaming, valorant", "#gaming #valorant"], ["#gaming #valorant", "#gaming #valorant"], ["#a#b;c\n#d", "#a #b #c #d"],
+    ["Gaming gaming #GAMING", "#Gaming"], [" , # ", ""], ["", ""], ["हिन्दी, #क्लिप", "#हिन्दी #क्लिप"], ["rock-n-roll a<b 🔥", "#rocknroll #ab"],
+    ["cafe\u0301 caf\u00e9", "#caf\u00e9"], ["x".repeat(150), "#" + "x".repeat(100)], ["a b c d e f", "#a #b #c #d #e #f"]]) {
+    assert.equal(cleanHashtags(typed), clean);
+    assert.equal(cleanHashtags(clean), clean);
+  }
+});
+
+test("hashtags go below a caption, at most five in one post", () => {
+  const hashtags = "#gaming #valorant", chosen = (draft, options) => chosenCaption(draft, { hashtags, ...options });
+  const says = (...all) => chosen(...all).metadata.reel_caption;
+  assert.equal(says({ text: "My words" }), "My words\n\n#gaming #valorant");
+  assert.equal(says({ text: "My words  \n" }), "My words\n\n#gaming #valorant");
+  assert.equal(says({ text: "Big #Gaming night" }), "Big #Gaming night\n\n#valorant"); // No hashtag twice.
+  assert.equal(says({ text: "#valorant #gaming  " }), "#valorant #gaming  ");
+  assert.equal(says({ text: "kept  " }, { hashtags: "" }), "kept  ");
+  assert.deepEqual(chosen({ text: "kept for later", blank: true }).metadata, reelCaption("", true));
+  assert.equal(chosen({}).metadata, undefined); // A forgotten caption is still asked for.
+  assert.equal(says({}, { alone: true }), hashtags);
+  const written = chosen({}, { byClipr: true }).metadata;
+  assert.deepEqual(written, { written_by: "clipr", visibility: "public", hashtags });
+  assert.match(captionText(written), /is finished\.\n\n#gaming #valorant$/u);
+  const consent = { account: { platform: "instagram", account_id: "creator" }, confirmed: true, rights_confirmed: true, interval_minutes: 60, metadata: [written] };
+  assert.ok(checked("InstagramQueueRequest", { schema_version: 1, expected_revision: 1, idempotency_key: "link", source_url: "https://youtu.be/AbCdEfGhI_1", consent }));
+
+  const four = { text: "#a #b #c #d" }, six = "#a #b #c #d #e #f";
+  assert.equal(chosen(four).metadata, undefined);
+  assert.equal(chosen(four, { number: 2 }).hashtagError, "Use up to five hashtags in one post. The caption of clip 2 already has 4, which makes 6.");
+  assert.equal(chosen({ text: "Hi" }, { hashtags: six }).hashtagError, "Use up to five hashtags. These are 6.");
+  assert.equal(chosen({}, { hashtags: six, byClipr: true }).hashtagError, "Use up to five hashtags. These are 6.");
+  assert.equal(chosen({ blank: true }, { hashtags: six }).hashtagError, undefined);
+  assert.match(chosen({ text: "a<b" }).error, /angle brackets/u);
+  assert.match(chosen({ text: "x".repeat(2195) }).error, /With your hashtags it is longer/u);
+  assert.match(chosen({ text: "🌊".repeat(1246) }, { toYouTube: true }).error, /YouTube description/u);
+
+  const good = { destination: "instagram", instagram: {}, short: {}, rights: true };
+  const problem = queueMissing({ ...good, captions: [chosen({ text: "Hi" }), chosen(four, { number: 2 })] });
+  assert.equal(problem.find, "[name=hashtags]");
+  assert.match(problem.text, /clip 2 already has 4/u);
+  assert.equal(queueMissing({ ...good, captions: [chosen(four), chosen({ text: "" })] }).find, "[data-caption='2']");
+  const check = { problem: null, similar: [], youtube: {} }, clip = { ...good, check, title: "", again: {}, youtube: {} };
+  assert.equal(postMissing({ ...clip, captions: [chosen(four)] }).find, "[name=hashtags]");
+});
+
+test("the browser remembers the last hashtags", () => {
+  const saved = new Map(), storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value), removeItem: key => saved.delete(key) };
+  assert.equal(lastHashtags(storage), "");
+  keepHashtags("#gaming #valorant", storage);
+  assert.equal(lastHashtags(storage), "#gaming #valorant");
+  keepHashtags("", storage);
+  assert.equal(lastHashtags(storage), "");
+  saved.set("clipr:hashtags", "{broken");
+  assert.equal(lastHashtags(storage), "");
+  assert.equal(lastHashtags(null), "");
 });
 
 test("queue consent covers Instagram, YouTube or both and requires a destination", () => {

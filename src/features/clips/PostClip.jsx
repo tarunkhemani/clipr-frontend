@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { useRead } from "../../hooks/useRead.js";
 import { newSubmissionId } from "../../submissionIdentity.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { fitsDescription, instagramApi, ownerRead, queueDestinations, reelCaption } from "./instagramQueue.js";
+import { chosenCaption, cleanHashtags, instagramApi, keepHashtags, lastHashtags, ownerRead, queueDestinations } from "./instagramQueue.js";
 import { answersFor, forPlatform, notReady, placeProblem, placesOf, postMissing, similarText, startTitle } from "./clipPosts.js";
-import { ReelCaptionFields, ShortFields } from "./Publishing.jsx";
+import { CaptionPreview, HashtagField, ReelCaptionFields, ShortFields } from "./Publishing.jsx";
 import { formatSlot } from "./publishing.js";
 import "./publishing.css";
 
@@ -45,7 +45,7 @@ function PostForm({ clip, job, publicPosting, onDone, onClose }) {
     return { instagram: accounts.find(item => item.platform === "instagram"), youtube: accounts.find(item => item.platform === "youtube"), check };
   }, signal));
   const [chosen, setChosen] = useState(null), [short, setShort] = useState({ visibility: "public", kids: "", synthetic: "" });
-  const [title, setTitle] = useState(() => startTitle(clip.title)), [text, setText] = useState(clip.title || ""), [blank, setBlank] = useState(false);
+  const [title, setTitle] = useState(() => startTitle(clip.title)), [text, setText] = useState(clip.title || ""), [blank, setBlank] = useState(false), [tags, setTags] = useState(lastHashtags);
   const [rights, setRights] = useState(false), [approval, setApproval] = useState(null), [again, setAgain] = useState({});
   // Nothing is said before the first try. After that the next missing answer is named beside its field.
   const [asked, setAsked] = useState(false), [unticked, setUnticked] = useState(false), [withdrawn, setWithdrawn] = useState(false), [cleared, setCleared] = useState(false);
@@ -55,11 +55,8 @@ function PostForm({ clip, job, publicPosting, onDone, onClose }) {
   const destination = chosen ?? (!instagram && youtube ? "youtube" : "instagram"), places = placesOf(destination);
   const toInstagram = destination !== "youtube", toYouTube = destination !== "instagram";
   const unready = check && notReady(check);
-  let caption;
-  try {
-    const metadata = reelCaption(blank ? "" : text, blank);
-    caption = { text, metadata, error: toYouTube && !fitsDescription(metadata.reel_caption) && "Shorten the caption to fit a YouTube description." };
-  } catch (reason) { caption = { text, error: text && reason.message }; }
+  // A clip without a title starts with an empty text, and then the hashtags can go out alone.
+  const hashtags = cleanHashtags(tags), caption = chosenCaption({ text, blank }, { toYouTube, hashtags, alone: true });
   const missing = check && !unready && postMissing({ check, loading, destination, instagram, youtube, short, title, again, captions: [caption], rights });
   // The approval counts only for the version of the clip that was on the screen.
   const approved = Boolean(check) && approval === check.media_asset_id;
@@ -105,8 +102,10 @@ function PostForm({ clip, job, publicPosting, onDone, onClose }) {
     locked.current = true;
     setBusy(true); setIssue("");
     try {
-      onDone(await instagramApi(path, { method: "POST", contract: "InstagramQueueReceipt",
-        body: { ...body, idempotency_key: submission.current.key } }));
+      const receipt = await instagramApi(path, { method: "POST", contract: "InstagramQueueReceipt",
+        body: { ...body, idempotency_key: submission.current.key } });
+      keepHashtags(hashtags);
+      onDone(receipt);
     } catch (reason) {
       setIssue(reason.name === "TimeoutError" ? "Clipr did not answer in time. Press the button again. It will not post twice." : reason.message);
       if (["moment_already_posted", "clip_changed", "account_changed", "clip_not_postable"].includes(reason.code)) {
@@ -157,6 +156,10 @@ function PostForm({ clip, job, publicPosting, onDone, onClose }) {
       </>}
       <ReelCaptionFields label={captionLabels[destination]} text={text} blank={blank} onText={change(setText)} onBlank={change(setBlank)} />
       {hint("[data-caption='1']") || (caption.error && <p role="alert">{caption.error}</p>)}
+      <HashtagField value={tags} onChange={value => cleanHashtags(value) === hashtags ? setTags(value) : change(setTags)(value)} invalid={Boolean(caption.hashtagError)}>
+        {hint("[name=hashtags]") || (caption.hashtagError && <p role="alert">{caption.hashtagError}</p>)}
+      </HashtagField>
+      {caption.metadata && <CaptionPreview caption={caption.metadata} />}
       <label className="pub-check"><input type="checkbox" name="post-rights" checked={rights}
         onChange={event => { setCleared(false); setRights(event.target.checked); }} />
         I have the rights to publish this clip.</label>

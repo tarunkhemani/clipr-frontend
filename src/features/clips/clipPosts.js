@@ -59,7 +59,7 @@ export function postMissing({ check, loading, destination, title, again, rights,
     }
   }
   const wrong = destination !== "instagram" && titleProblem(title);
-  if (missing && !missing.find.includes("caption")) return at(missing.find, missing.text.replace("these Shorts are", "this Short is").replace("these Shorts show", "this Short shows"));
+  if (missing && !/caption|hashtags/u.test(missing.find)) return at(missing.find, missing.text.replace("these Shorts are", "this Short is").replace("these Shorts show", "this Short shows"));
   if (wrong) return at("[name=post-title]", wrong);
   return missing ?? (rights ? null : at("[name=post-rights]", "Confirm that you have the rights to publish this clip."));
 }

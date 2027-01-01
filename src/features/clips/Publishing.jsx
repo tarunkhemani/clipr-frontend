@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { captionText, chosenCaption, entrySource, hasWritten, instagramApi, ownerRead, queueDestinations, queueMissing } from "./instagramQueue.js";
+import { captionText, chosenCaption, cleanHashtags, entrySource, hasWritten, instagramApi, keepHashtags, lastHashtags, ownerRead, queueDestinations, queueMissing } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -26,6 +26,18 @@ export function ReelCaptionFields({ text, blank, onText, onBlank, number, label 
     <label className="pub-check"><input type="checkbox" checked={blank}
       onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : blankLabel}</label>
   </>;
+}
+
+/** The owner's hashtags for every post of one form. `children` says what is wrong with them. */
+export function HashtagField({ value, onChange, invalid, several, children }) {
+  const noteId = useId();
+  return <div className="pub-hashtags">
+    <label>Hashtags (optional)<input name="hashtags" value={value} placeholder="gaming, valorant" autoCapitalize="none" autoComplete="off" spellCheck={false}
+      aria-describedby={noteId} aria-invalid={invalid || undefined} onChange={event => onChange(event.target.value)}
+      onBlur={() => { if (cleanHashtags(value) !== value) onChange(cleanHashtags(value)); }} /></label>
+    <p id={noteId}>Up to five in one post. They go below {several ? "every caption, also below those you type" : "the caption"}. A post without a caption gets none.</p>
+    {children}
+  </div>;
 }
 
 /** What YouTube asks about every Short. */
@@ -61,8 +73,10 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
   const numbered = separate && maxClips > 1;
   // Different captions are written by Clipr unless the owner says otherwise. One caption for all clips is always typed.
   const [byClipr, setByClipr] = useState(null), canWrite = numbered || maxClips === 1, writes = canWrite && (byClipr ?? numbered);
+  const [tags, setTags] = useState(lastHashtags), hashtags = cleanHashtags(tags);
   const captions = useMemo(() => Array.from({ length: numbered ? maxClips : 1 }, (_, index) =>
-    chosenCaption(drafts[index], { byClipr: writes, toYouTube })), [drafts, numbered, maxClips, toYouTube, writes]);
+    chosenCaption(drafts[index], { byClipr: writes, toYouTube, hashtags, number: numbered ? index + 1 : undefined })), [drafts, numbered, maxClips, toYouTube, writes, hashtags]);
+  const hashtagError = captions.find(item => item.hashtagError)?.hashtagError;
   const missing = queueMissing({ loading: accounts.loading, error: accounts.error, destination, instagram: instagramAccount, youtube: channel, short, captions, rights });
   const captioned = captions.every(item => item.metadata);
   const later = captions.filter(item => item.metadata && hasWritten(item.metadata)).length;
@@ -140,7 +154,7 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
       your YouTube channel</a>, then refresh the accounts.</p>}
     {toYouTube && <ShortFields short={short} onChange={updateShort} lacks={lacks} hint={hint} />}
     <p>{toInstagram && "Public Reels · "}one hour apart on each account</p>
-    {toYouTube && <p>Each Short uses its clip’s own title. The caption becomes its description.</p>}
+    {toYouTube && <p>Each Short uses its clip’s own title. The caption and the hashtags become its description.</p>}
     {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}
       onChange={event => setSeparate(event.target.checked)} />Use a different caption for each clip</label>}
     {maxClips > 1 && <p>{numbered
@@ -156,11 +170,11 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
         <ReelCaptionFields number={numbered ? index + 1 : undefined} text={text} blank={blank} placeholder={writes ? "Written by Clipr" : undefined}
           onText={text => updateCaption(index, { text })} onBlank={blank => updateCaption(index, { blank })} />
         {hint(`[data-caption='${index + 1}']`) || (error && <p role="alert">{error}</p>)}
-        {!numbered && metadata && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
-          <strong>Caption preview</strong>
-          <p className="queue-caption">{captionText(metadata)}</p>
-        </div>}
       </div>)}
+    <HashtagField value={tags} onChange={setTags} several={maxClips > 1} invalid={Boolean(hashtagError)}>
+      {hint("[name=hashtags]") || (hashtagError && <p role="alert">{hashtagError}</p>)}
+    </HashtagField>
+    {!numbered && captioned && <CaptionPreview caption={captions[0].metadata} />}
     {numbered && captioned && <details className="queue-caption-preview">
       <summary>Preview all {maxClips} captions</summary>
       <NumberedCaptions captions={captions.map(item => item.metadata)} />
@@ -184,11 +198,18 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
     {!confirmed && (unticked ? <p className="pub-missing" role="alert">Tick this box to approve, then add the link to the queue.</p>
       : withdrawn && <p className="pub-missing" role="status">Something changed after you approved. Check it and approve again.</p>)}
     <button type="submit" className="project-button" onClick={event => {
-      if (ready() && confirmed) return;
+      if (ready() && confirmed) { keepHashtags(hashtags); return; }
       event.preventDefault();
       if (!problem && !missing) { setUnticked(true); goTo("[name=confirmed]"); }
     }}>Add to queue</button>
   </fieldset>;
+}
+
+export function CaptionPreview({ caption }) {
+  return <div className="queue-caption-preview" aria-label="Caption preview" role="region">
+    <strong>Caption preview</strong>
+    <p className="queue-caption">{captionText(caption)}</p>
+  </div>;
 }
 
 export function NumberedCaptions({ captions }) {
