@@ -3707,8 +3707,18 @@ export default {
               "$ref": "#/$defs/ApprovedReelCaption"
             },
             {
+              "$ref": "#/$defs/WrittenCaption"
+            },
+            {
               "items": {
-                "$ref": "#/$defs/ApprovedReelCaption"
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ApprovedReelCaption"
+                  },
+                  {
+                    "$ref": "#/$defs/WrittenCaption"
+                  }
+                ]
               },
               "maxItems": 5,
               "minItems": 1,
@@ -6569,6 +6579,20 @@ export default {
         "metadata": {
           "$ref": "#/$defs/ApprovedReelCaption"
         },
+        "title": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only for a Short. Without it the Short keeps its title.",
+          "title": "Title"
+        },
         "confirmed": {
           "title": "Confirmed",
           "type": "boolean"
@@ -8859,6 +8883,28 @@ export default {
         "text"
       ],
       "title": "Word",
+      "type": "object"
+    },
+    "WrittenCaption": {
+      "additionalProperties": false,
+      "description": "The owner lets Clipr write this caption once the clip exists.",
+      "properties": {
+        "written_by": {
+          "const": "clipr",
+          "title": "Written By",
+          "type": "string"
+        },
+        "visibility": {
+          "const": "public",
+          "title": "Visibility",
+          "type": "string"
+        }
+      },
+      "required": [
+        "written_by",
+        "visibility"
+      ],
+      "title": "WrittenCaption",
       "type": "object"
     },
     "YouTubeAccount": {

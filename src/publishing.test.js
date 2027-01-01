@@ -4,7 +4,7 @@ import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
 import { answers, forPlatform, notReady, placeProblem, postMissing, similarText, startTitle, titleProblem } from "./features/clips/clipPosts.js";
-import { entrySource, fitsDescription, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
+import { captionText, chosenCaption, entrySource, fitsDescription, hasWritten, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -47,6 +47,27 @@ test("Instagram queue accepts shared and numbered captions and validates every e
   for (const metadata of [[], [...captions, captions[0]], [captions[0], {}]]) {
     assert.throws(() => request(metadata));
   }
+});
+
+test("Clipr writes the captions that nobody typed, and the contract knows them", () => {
+  const written = { written_by: "clipr", visibility: "public" }, metadata = (draft, byClipr = true) => chosenCaption(draft, { byClipr }).metadata;
+  for (const draft of [undefined, {}, { text: " \n" }]) assert.deepEqual(metadata(draft), written);
+  assert.deepEqual(metadata({ text: "My words" }), reelCaption("My words", false));
+  assert.deepEqual(metadata({ text: "kept for later", blank: true }), reelCaption("", true));
+  assert.equal(metadata({}, false), undefined);
+  assert.match(chosenCaption({ text: "a<b" }, { byClipr: true }).error, /angle brackets/u);
+  assert.match(chosenCaption({ text: "🌊".repeat(1500) }, { byClipr: true, toYouTube: true }).error, /YouTube description/u);
+  assert.ok(!chosenCaption({}, { byClipr: true, toYouTube: true }).error);
+  const consent = { account: { platform: "instagram", account_id: "creator" }, confirmed: true, rights_confirmed: true, interval_minutes: 60 };
+  for (const captions of [written, [written, reelCaption("Mine", false), reelCaption("", true)]]) {
+    const request = checked("InstagramQueueRequest", { schema_version: 1, expected_revision: 1, idempotency_key: "link",
+      source_url: "https://youtu.be/AbCdEfGhI_1", consent: { ...consent, metadata: captions } });
+    assert.equal(hasWritten(request.consent.metadata), true);
+  }
+  assert.equal(hasWritten([reelCaption("Mine", false)]), false);
+  assert.match(captionText(written), /Clipr writes this/u);
+  assert.equal(captionText(reelCaption("", true)), "No caption");
+  assert.equal(captionText(reelCaption("Mine", false)), "Mine");
 });
 
 test("queue consent covers Instagram, YouTube or both and requires a destination", () => {
@@ -202,12 +223,14 @@ test("the first missing answer is named, with the field to go to", () => {
     [{ captions: [caption("Hi"), caption(" ")] }, "[data-caption='2']", /caption for clip 2, or tick "Post clip 2 without/],
     [{ captions: [caption("a<b")] }, "[data-caption='1']", /angle brackets/],
     [{ captions: [caption("🌊".repeat(1500))] }, "[data-caption='1']", /YouTube description/],
+    [{ captions: [chosenCaption({}, { byClipr: true }), caption("a<b")] }, "[data-caption='2']", /angle brackets/],
     [{ rights: false }, "[name=post-rights]", /rights/],
   ]) {
     const problem = missing(change);
     assert.equal(problem?.find, find);
     assert.match(problem.text, text);
   }
+  assert.equal(missing({ captions: [chosenCaption({}, { byClipr: true })] }), null);
   // What only YouTube asks is not asked for Instagram.
   assert.equal(missing({ destination: "instagram", youtube: undefined, short: { kids: "", synthetic: "" }, captions: [caption("🌊".repeat(1500))] }), null);
   assert.equal(missing({ destination: "youtube", instagram: undefined }), null);

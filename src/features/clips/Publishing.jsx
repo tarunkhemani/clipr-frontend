@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { entrySource, fitsDescription, instagramApi, ownerRead, queueDestinations, queueMissing, reelCaption } from "./instagramQueue.js";
+import { captionText, chosenCaption, entrySource, hasWritten, instagramApi, ownerRead, queueDestinations, queueMissing } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -17,14 +17,14 @@ const reasons = {
   unconfirmed_publication: "Waiting for confirmation. Check status before taking further action.",
 };
 
-export function ReelCaptionFields({ text, blank, onText, onBlank, number, label = "Reel caption" }) {
+export function ReelCaptionFields({ text, blank, onText, onBlank, number, label = "Reel caption", blankLabel = "Post without a caption", placeholder }) {
   const captionId = useId();
   return <>
     <label htmlFor={captionId}>{number ? `Clip ${number} caption` : label}</label>
-    <textarea id={captionId} name="reel_caption" data-caption={number || 1} rows={number ? 3 : 4} value={text} disabled={blank}
+    <textarea id={captionId} name="reel_caption" data-caption={number || 1} rows={number ? 3 : 4} value={text} disabled={blank} placeholder={blank ? undefined : placeholder}
       onChange={event => onText(event.target.value)} />
     <label className="pub-check"><input type="checkbox" checked={blank}
-      onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : "Post without a caption"}</label>
+      onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : blankLabel}</label>
   </>;
 }
 
@@ -59,17 +59,13 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
   const [separate, setSeparate] = useState(false);
   const [drafts, setDrafts] = useState([]);
   const numbered = separate && maxClips > 1;
-  const captions = useMemo(() => Array.from({ length: numbered ? maxClips : 1 }, (_, index) => {
-    const { text = "", blank = false } = drafts[index] ?? {};
-    try {
-      const metadata = reelCaption(blank ? "" : text, blank);
-      return { text, blank, metadata, error: toYouTube && !fitsDescription(metadata.reel_caption) && "Shorten the caption to fit a YouTube description." };
-    } catch (error) {
-      return { text, blank, error: text && error.message };
-    }
-  }), [drafts, numbered, maxClips, toYouTube]);
+  // Different captions are written by Clipr unless the owner says otherwise. One caption for all clips is always typed.
+  const [byClipr, setByClipr] = useState(null), canWrite = numbered || maxClips === 1, writes = canWrite && (byClipr ?? numbered);
+  const captions = useMemo(() => Array.from({ length: numbered ? maxClips : 1 }, (_, index) =>
+    chosenCaption(drafts[index], { byClipr: writes, toYouTube })), [drafts, numbered, maxClips, toYouTube, writes]);
   const missing = queueMissing({ loading: accounts.loading, error: accounts.error, destination, instagram: instagramAccount, youtube: channel, short, captions, rights });
   const captioned = captions.every(item => item.metadata);
+  const later = captions.filter(item => item.metadata && hasWritten(item.metadata)).length;
   const box = useRef(null);
   // Nothing is said before the first try. After that the next missing answer is named beside its field.
   const [asked, setAsked] = useState(false), [unticked, setUnticked] = useState(false);
@@ -144,20 +140,25 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
       your YouTube channel</a>, then refresh the accounts.</p>}
     {toYouTube && <ShortFields short={short} onChange={updateShort} lacks={lacks} hint={hint} />}
     <p>{toInstagram && "Public Reels · "}one hour apart on each account</p>
-    {toYouTube && <p>Each Short uses its clip’s own title. The caption below becomes its description.</p>}
+    {toYouTube && <p>Each Short uses its clip’s own title. The caption becomes its description.</p>}
     {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}
       onChange={event => setSeparate(event.target.checked)} />Use a different caption for each clip</label>}
     {maxClips > 1 && <p>{numbered
       ? "Each caption goes with its clip number. If a clip is skipped, its caption is skipped too."
-      : "All clips from this link will use the same caption."}</p>}
+      : "All clips from this link will use the same caption. Tick the box to let Clipr write one for each clip."}</p>}
+    {canWrite && <label className="pub-check"><input type="checkbox" name="clipr-writes" checked={writes}
+      onChange={event => setByClipr(event.target.checked)} />{numbered ? "Let Clipr write the captions" : "Let Clipr write the caption"}</label>}
+    {writes && <p>Clipr writes {numbered ? "each caption from its clip’s title when that clip" : "it from the clip’s title when the clip"} is finished, so
+      the text does not exist yet. You can read and change it in the posting queue until the clip goes out.
+      {numbered ? " Type a caption below to use your own words for that clip." : " Type a caption below to use your own words."}</p>}
     {captions.map(({ text, blank, error, metadata }, index) =>
       <div key={index} className={numbered ? "queue-numbered-caption" : undefined}>
-        <ReelCaptionFields number={numbered ? index + 1 : undefined} text={text} blank={blank}
+        <ReelCaptionFields number={numbered ? index + 1 : undefined} text={text} blank={blank} placeholder={writes ? "Written by Clipr" : undefined}
           onText={text => updateCaption(index, { text })} onBlank={blank => updateCaption(index, { blank })} />
         {hint(`[data-caption='${index + 1}']`) || (error && <p role="alert">{error}</p>)}
         {!numbered && metadata && <div className="queue-caption-preview" aria-label="Reel caption preview" role="region">
           <strong>Caption preview</strong>
-          <p className="queue-caption">{blank ? "No caption" : text}</p>
+          <p className="queue-caption">{captionText(metadata)}</p>
         </div>}
       </div>)}
     {numbered && captioned && <details className="queue-caption-preview">
@@ -177,7 +178,9 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
         if (!event.target.checked) { approved.current = false; onConfirm(false); }
         else if (ready()) { approveAccount(accountKey); onConfirm(true); }
       }} />
-      {numbered ? "Approve these captions and posting schedule." : "Approve this caption and posting schedule."}</label>
+      {later ? later === captions.length ? `Approve that Clipr writes the ${numbered ? "captions" : "caption"} later, and this posting schedule.`
+        : "Approve these captions, those that Clipr writes later, and this posting schedule."
+        : numbered ? "Approve these captions and posting schedule." : "Approve this caption and posting schedule."}</label>
     {!confirmed && (unticked ? <p className="pub-missing" role="alert">Tick this box to approve, then add the link to the queue.</p>
       : withdrawn && <p className="pub-missing" role="status">Something changed after you approved. Check it and approve again.</p>)}
     <button type="submit" className="project-button" onClick={event => {
@@ -191,7 +194,7 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
 export function NumberedCaptions({ captions }) {
   return captions.map((caption, index) => <div key={index}>
     <strong>Clip {index + 1}</strong>
-    <p className="queue-caption">{caption.without_caption ? "No caption" : caption.reel_caption}</p>
+    <p className="queue-caption">{captionText(caption)}</p>
   </div>);
 }
 

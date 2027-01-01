@@ -5,8 +5,8 @@ import { newProjectHref, projectHref } from "../../projectRoutes.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
 import { formatSlot } from "./publishing.js";
 import { NumberedCaptions, ReelCaptionFields } from "./Publishing.jsx";
-import { answers, forPlatform, similarText } from "./clipPosts.js";
-import { entrySource, instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
+import { answers, forPlatform, similarText, titleProblem } from "./clipPosts.js";
+import { captionText, entrySource, fitsDescription, hasWritten, instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
 import "./publishing.css";
 
 const stateLabels = {
@@ -67,7 +67,7 @@ const time = value => value ? `${formatSlot(value)} IST` : "—";
 
 function Reel({ item, mutate }) {
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(""), [blank, setBlank] = useState(false), [confirmed, setConfirmed] = useState(false);
+  const [title, setTitle] = useState(""), [text, setText] = useState(""), [blank, setBlank] = useState(false), [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [editVersion, setEditVersion] = useState(null);
   const [question, setQuestion] = useState(null);
@@ -108,27 +108,32 @@ function Reel({ item, mutate }) {
     {permalink && <a className="project-back" href={permalink} target="_blank" rel="noreferrer">{youtube ? "Open posted Short ↗" : "Open posted Reel ↗"}</a>}
     {!editing && item.editable && <div className="pub-actions"><button type="button" className="project-button subtle"
       disabled={mutate.busy} onClick={() => {
-        setText(item.metadata.reel_caption); setBlank(item.metadata.without_caption); setConfirmed(false);
+        const words = youtube ? item.metadata.text.description : item.metadata.reel_caption;
+        setTitle(youtube ? item.metadata.text.title : ""); setText(words); setBlank(!words); setConfirmed(false); setError("");
         setEditVersion(item.version); setEditing(true);
-      }}>Edit future caption</button></div>}
+      }}>{youtube ? "Edit title and description" : "Edit future caption"}</button></div>}
     {editing && <form onSubmit={async event => {
       event.preventDefault();
       if (!confirmed || !item.editable || item.version !== editVersion) return;
       let metadata;
+      const wrong = youtube && (titleProblem(title) || (!blank && !fitsDescription(text) && "Shorten the text to fit a YouTube description."));
+      if (wrong) { setError(wrong); return; }
       try { metadata = reelCaption(blank ? "" : text, blank); }
-      catch (issue) { setError(issue.message); return; }
-      if (await mutate.send(`/reels/${item.id}`, { version: editVersion, metadata, confirmed: true })) setEditing(false);
+      catch (issue) { setError(youtube ? issue.message.replaceAll("Reel caption", "description").replace("a caption", "a description") : issue.message); return; }
+      if (await mutate.send(`/reels/${item.id}`, { version: editVersion, metadata, ...(youtube && { title }), confirmed: true })) setEditing(false);
     }}>
       <fieldset disabled={mutate.busy || !item.editable || item.version !== editVersion}>
-        <legend className="queue-edit-title">Edit clip {item.clip_number} caption</legend>
-        <ReelCaptionFields text={text} blank={blank} onText={value => { setText(value); setConfirmed(false); setError(""); }}
+        <legend className="queue-edit-title">Edit clip {item.clip_number} {youtube ? "Short" : "caption"}</legend>
+        {youtube && <label>YouTube title<input name="edit-title" value={title}
+          onChange={event => { setTitle(event.target.value); setConfirmed(false); setError(""); }} /></label>}
+        <ReelCaptionFields text={text} blank={blank} {...(youtube && { label: "YouTube description", blankLabel: "Post without a description" })} onText={value => { setText(value); setConfirmed(false); setError(""); }}
           onBlank={value => { setBlank(value); setConfirmed(false); setError(""); }} />
         <label className="pub-check"><input type="checkbox" checked={confirmed}
-          onChange={event => setConfirmed(event.target.checked)} />Approve this caption for the public Reel.</label>
-        <button type="submit" className="project-button" disabled={!confirmed}>Save approved caption</button>
+          onChange={event => setConfirmed(event.target.checked)} />{youtube ? "Approve this text for the Short." : "Approve this caption for the public Reel."}</label>
+        <button type="submit" className="project-button" disabled={!confirmed}>{youtube ? "Save approved text" : "Save approved caption"}</button>
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      {(!item.editable || item.version !== editVersion) && <p role="alert">The Reel changed. Close this edit to check its latest status.</p>}
+      {(!item.editable || item.version !== editVersion) && <p role="alert">{say("The Reel changed.")} Close this edit to check its latest status.</p>}
       <div className="pub-actions"><button type="button" className="project-button subtle" onClick={() => setEditing(false)}>Close edit</button></div>
     </form>}
   </li>;
@@ -212,8 +217,9 @@ function Entry({ entry, refresh }) {
         <details><summary>{Array.isArray(receipt.consent.metadata) ? "Approved clip captions" : clip ? "Approved caption" : "Approved link caption"}</summary>
           {Array.isArray(receipt.consent.metadata)
             ? <NumberedCaptions captions={receipt.consent.metadata} />
-            : <p className="queue-caption">{receipt.consent.metadata.without_caption ? "No caption" : receipt.consent.metadata.reel_caption}</p>}
+            : <p className="queue-caption">{captionText(receipt.consent.metadata)}</p>}
         </details>
+        {hasWritten(receipt.consent.metadata) && reel_state === "pending" && <p>Clipr writes the captions when the clips are finished. They appear here, and you can change each one until it goes out. The first can go out at once, so pause the posts if you want to read it first.</p>}
         {holds.map(reason => <p className="pub-reason" key={reason}>{why(reason)}</p>)}
         <div className="pub-actions">
           {reel_actions.includes("pause") && <button type="button" className="project-button subtle" disabled={busy}

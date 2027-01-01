@@ -50,6 +50,24 @@ export function reelCaption(text, blank) {
 // YouTube counts bytes in a description.
 export const fitsDescription = text => new TextEncoder().encode(text).length <= 5000;
 
+// Clipr fills this caption in with the clip's title, once the clip exists.
+const WRITTEN = { written_by: "clipr", visibility: "public" };
+export const hasWritten = metadata => [metadata].flat().some(caption => "written_by" in caption);
+
+/** One caption field of a queued link. What is typed wins over a caption by Clipr. */
+export function chosenCaption({ text = "", blank = false } = {}, { byClipr = false, toYouTube = false }) {
+  if (byClipr && !blank && !text.trim()) return { text, blank, metadata: WRITTEN };
+  try {
+    const metadata = reelCaption(blank ? "" : text, blank);
+    return { text, blank, metadata, error: toYouTube && !fitsDescription(metadata.reel_caption) && "Shorten the caption to fit a YouTube description." };
+  } catch (error) {
+    return { text, blank, error: text && error.message };
+  }
+}
+
+export const captionText = caption => "written_by" in caption ? "Clipr writes this caption from the clip’s title when the clip is finished."
+  : caption.without_caption ? "No caption" : caption.reel_caption;
+
 export function queueDestinations(destination, instagram, youtube, short) {
   const target = account => ({ platform: account.platform, account_id: account.account_id });
   return {
@@ -72,7 +90,7 @@ export function queueMissing({ loading, error, destination, instagram, youtube, 
   for (const [index, { text = "", error: wrong, metadata }] of captions.entries()) {
     const find = `[data-caption='${index + 1}']`, one = captions.length === 1;
     if (!metadata) return at(find, (text.trim() && wrong) || `Write a caption${one ? "" : ` for clip ${index + 1}`}, or tick "Post ${one ? "" : `clip ${index + 1} `}without a caption".`);
-    if (destination !== "instagram" && !fitsDescription(metadata.reel_caption)) return at(find, "Shorten the caption to fit a YouTube description.");
+    if (destination !== "instagram" && !hasWritten(metadata) && !fitsDescription(metadata.reel_caption)) return at(find, "Shorten the caption to fit a YouTube description.");
   }
   return rights ? null : at("[name=post-rights]", "Confirm that you have the rights to publish clips from this video.");
 }
