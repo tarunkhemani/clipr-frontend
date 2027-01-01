@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { onReturn, retryDelay, worthRetrying } from "../../connection.js";
 import { useRead } from "../../hooks/useRead.js";
 import { RouteLink } from "../projects/RouteLink.jsx";
-import { entrySource, instagramApi, ownerRead, queueDestinations, queueMissing, reelCaption } from "./instagramQueue.js";
+import { entrySource, fitsDescription, instagramApi, ownerRead, queueDestinations, queueMissing, reelCaption } from "./instagramQueue.js";
 import { formatSlot, fromIndia, previewSlots, publishingApi, readMetadata, toIndia } from "./publishing.js";
 import "./publishing.css";
 
@@ -46,11 +46,12 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
   const captions = useMemo(() => Array.from({ length: numbered ? maxClips : 1 }, (_, index) => {
     const { text = "", blank = false } = drafts[index] ?? {};
     try {
-      return { text, blank, metadata: reelCaption(blank ? "" : text, blank) };
+      const metadata = reelCaption(blank ? "" : text, blank);
+      return { text, blank, metadata, error: toYouTube && !fitsDescription(metadata.reel_caption) && "Shorten the caption to fit a YouTube description." };
     } catch (error) {
       return { text, blank, error: text && error.message };
     }
-  }), [drafts, numbered, maxClips]);
+  }), [drafts, numbered, maxClips, toYouTube]);
   const missing = queueMissing({ loading: accounts.loading, error: accounts.error, destination, instagram: instagramAccount, youtube: channel, short, captions, rights });
   const captioned = captions.every(item => item.metadata);
   const box = useRef(null);
