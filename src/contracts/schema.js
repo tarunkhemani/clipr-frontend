@@ -3732,6 +3732,18 @@ export default {
           "title": "Video Id",
           "type": "string"
         },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueuedSource"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The site, link and chosen part. Without it the source is the whole YouTube video named by video_id."
+        },
         "consent": {
           "$ref": "#/$defs/InstagramConsent"
         },
@@ -6411,6 +6423,54 @@ export default {
         "idempotency_key"
       ],
       "title": "QueueRecovery",
+      "type": "object"
+    },
+    "QueuedSource": {
+      "additionalProperties": false,
+      "properties": {
+        "site": {
+          "enum": [
+            "youtube",
+            "twitch",
+            "kick"
+          ],
+          "title": "Site",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "start_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Start Seconds"
+        },
+        "end_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "End Seconds"
+        }
+      },
+      "required": [
+        "site",
+        "url"
+      ],
+      "title": "QueuedSource",
       "type": "object"
     },
     "Rational": {
