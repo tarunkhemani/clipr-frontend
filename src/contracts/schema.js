@@ -8356,6 +8356,19 @@ export default {
           "title": "Post Finished Clips",
           "type": "boolean"
         },
+        "links_off": {
+          "default": [],
+          "description": "Sites whose links are switched off on this server.",
+          "items": {
+            "enum": [
+              "twitch",
+              "kick"
+            ],
+            "type": "string"
+          },
+          "title": "Links Off",
+          "type": "array"
+        },
         "projects": {
           "title": "Projects",
           "type": "boolean"

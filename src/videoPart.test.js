@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, linkedVideo, linkProblem } from "./features/clips/videoPart.js";
+import { clockText, createVideoLengths, draftPart, limitText, needsPart, parseTime, partEdit, partProblem, sourceTimes, linkedVideo, linkProblem, linkWords } from "./features/clips/videoPart.js";
 
 const video = "https://www.youtube.com/watch?v=AbCdEfGhI_1";
 
@@ -61,6 +61,16 @@ test("a Kick link names its channel and recording", () => {
 test("a Twitch link that is not a recording is explained beside the link", () => {
   for (const url of ["https://www.twitch.tv/monstercat", " https://clips.twitch.tv/abc ", "https://www.twitch.tv/videos/12a"]) assert.match(linkProblem(url), /recorded Twitch stream/, url);
   for (const url of ["", "twitch", video, "https://twitch.tv/videos/12", "https://eviltwitch.tv/x", "https://www.youtube.com/@channel"]) assert.equal(linkProblem(url), null, url);
+});
+
+test("a site that the server has switched off is neither named nor accepted", () => {
+  assert.deepEqual([[], ["twitch"], ["kick"], ["twitch", "kick"]].map(off => linkWords(off).sites),
+    ["YouTube, Twitch or Kick", "YouTube or Kick", "YouTube or Twitch", "YouTube"]);
+  assert.equal(linkWords().example, "A YouTube video, or a recorded Twitch or Kick stream");
+  assert.equal(linkWords(["kick"]).example, "A YouTube video, or a recorded Twitch stream");
+  for (const url of ["https://twitch.tv/videos/12", "https://www.twitch.tv/monstercat"]) assert.match(linkProblem(url, ["twitch"]), /^Links to Twitch are switched off.*YouTube or Kick link/, url);
+  assert.equal(linkProblem("https://twitch.tv/videos/12", ["kick"]), null);
+  assert.equal(linkProblem(video, ["twitch", "kick"]), null);
 });
 
 test("each wrong part says what to change and where", () => {

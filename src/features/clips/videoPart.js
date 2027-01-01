@@ -48,11 +48,20 @@ export function linkedVideo(value) {
 }
 
 const STREAM_SITES = [["twitch.tv", "Twitch", "https://www.twitch.tv/videos/123456789"], ["kick.com", "Kick", "https://kick.com/channel/videos/ID"]];
+const streamSites = off => STREAM_SITES.filter(([, name]) => !off.includes(name.toLowerCase())).map(([, name]) => name);
 
-/** What to paste instead of a Twitch or Kick channel, live stream or clip. The server explains every other wrong link. */
-export function linkProblem(value) {
+/** What the link field takes, without the sites that the server has switched off. */
+export function linkWords(off = []) {
+  const streams = streamSites(off), last = ["YouTube", ...streams].at(-1);
+  return { sites: streams.length ? `${["YouTube", ...streams].slice(0, -1).join(", ")} or ${last}` : last,
+    example: streams.length ? `A YouTube video, or a recorded ${streams.join(" or ")} stream` : "https://youtube.com/watch?v=..." };
+}
+
+/** What to paste instead of a Twitch or Kick channel, live stream or clip, or of any link to a site that is off. The server explains every other wrong link. */
+export function linkProblem(value, off = []) {
   const input = value.trim(), host = URL.canParse(input) ? new URL(input).hostname : "";
   const [, name, example] = STREAM_SITES.find(([site]) => host === site || host.endsWith(`.${site}`)) ?? [];
+  if (name && off.includes(name.toLowerCase())) return `Links to ${name} are switched off on this Clipr. Use a ${linkWords(off).sites} link, or upload the video file.`;
   return name && !linkedVideo(input)
     ? `Use the link of a recorded ${name} stream, such as ${example}. Links to channels, live streams and ${name} clips do not work.` : null;
 }

@@ -12,7 +12,7 @@ import { ClipCaptionChoice, ClipLayoutChoice } from "./ClipLayoutChoice.jsx";
 import { ClipSearchSummary, ClipStyleFields, SpokenLanguage } from "./ClipStyleFields.jsx";
 import { clipStyles, matchesClipSource } from "./clipStyles.js";
 import { PartPicker, videoLengths } from "./PartPicker.jsx";
-import { draftPart, limitText, needsPart, partEdit, partProblem, partText, linkedVideo, linkProblem } from "./videoPart.js";
+import { draftPart, limitText, needsPart, partEdit, partProblem, partText, linkedVideo, linkProblem, linkWords } from "./videoPart.js";
 import { JobDetails } from "../../components/JobDetails.jsx";
 import { VideoUpload } from "../../components/VideoUpload.jsx";
 import { clipShortfall } from "../../jobPresentation.js";
@@ -46,7 +46,7 @@ function DurationInput({ id, label, value, onChange, invalid }) {
   </div>;
 }
 
-export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting, canPost, longestVideo,
+export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = disabled, canUpload, styleEnabled, simulation, instagram, instagramPublicPosting, canPost, longestVideo, linksOff,
   onSubmit, onReset, onEditDraft, onOpenFraming, onReselect, onTranscribeAgain, onRestyle, restyleDisabled }) {
   const { url, source_asset_id: upload, audience, clip_style: style, min_duration_seconds: min, max_duration_seconds: max, max_clips: count } = workspace.draft;
   const [uploading, setUploading] = useState(false);
@@ -175,8 +175,8 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
       return;
     }
     if (manualFile) { setError("Choose a source video to review."); return; }
-    if (!url.trim()) { point({ text: "Paste a YouTube, Twitch or Kick link here, or choose a video file below.", find: "#clip-url" }); return; }
-    if (linkProblem(url)) { point({ text: linkProblem(url), find: "#clip-url" }); return; }
+    if (!url.trim()) { point({ text: `Paste a ${linkWords(linksOff).sites} link here, or choose a video file below.`, find: "#clip-url" }); return; }
+    if (linkProblem(url, linksOff)) { point({ text: linkProblem(url, linksOff), find: "#clip-url" }); return; }
     if (disabled) return;
     settle();
     if (!part && longestVideo && videoId && !length?.seconds) { startWhole(); return; }
@@ -249,9 +249,9 @@ export function ClipExtractor({ workspace, feedback, disabled, fileDisabled = di
             <button type="button" className="project-button" disabled={busy} onClick={() => edit("clip_style", undefined)}>Use Best overall</button>
           </div>}
           {!upload && !manualFile && <>
-            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : "YouTube, Twitch or Kick link"}</label>
+            <label style={s.sectionTitle} htmlFor="clip-url">{queueing ? "YouTube link" : `${linkWords(linksOff).sites} link`}</label>
             <div style={s.inputRow} className="clip-input-row">
-                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : "A YouTube video, or a recorded Twitch or Kick stream"}
+                <input id="clip-url" style={s.input} type="url" maxLength={2048} placeholder={queueing ? "https://youtube.com/watch?v=..." : linkWords(linksOff).example}
                 value={url} disabled={busy} onChange={event => changeLink(event.target.value)} />
               {!queueing && <button style={s.btnPrimary} type="submit" disabled={disabled || busy}>{starting ? "CHECKING…" : submitting ? "SUBMITTING…" : "FIND CLIPS →"}</button>}
             </div>

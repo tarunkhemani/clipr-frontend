@@ -7,6 +7,8 @@ test("the capability contract accepts servers with and without style support", (
   const legacy = { projects: true, asset_upload: true };
   assert.deepEqual(checked("VersionedCapabilities", legacy), legacy);
   assert.equal(checked("VersionedCapabilities", { ...legacy, style_clips: true }).style_clips, true);
+  assert.deepEqual(checked("VersionedCapabilities", { ...legacy, links_off: ["kick"] }).links_off, ["kick"]);
+  assert.throws(() => checked("VersionedCapabilities", { ...legacy, links_off: ["youtube"] }), /contract/);
 });
 
 test("draft and creation clients retain revision guards, stable save keys and independent project URLs", async () => {
