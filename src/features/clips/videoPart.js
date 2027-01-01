@@ -47,7 +47,7 @@ export function linkedVideo(value) {
   return /^[A-Za-z0-9_-]{11}$/u.test(id ?? "") ? { site: "youtube", name: "YouTube", url: `https://www.youtube.com/watch?v=${id}` } : null;
 }
 
-const STREAM_SITES = [["twitch.tv", "Twitch", "https://www.twitch.tv/videos/123456789"], ["kick.com", "Kick", "https://kick.com/channel/videos/01a2b3c4-..."]];
+const STREAM_SITES = [["twitch.tv", "Twitch", "https://www.twitch.tv/videos/123456789"], ["kick.com", "Kick", "https://kick.com/channel/videos/ID"]];
 
 /** What to paste instead of a Twitch or Kick channel, live stream or clip. The server explains every other wrong link. */
 export function linkProblem(value) {
