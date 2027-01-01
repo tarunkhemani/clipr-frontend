@@ -52,6 +52,7 @@ const reasons = {
   container_unconfirmed: "Instagram did not confirm the private upload. Nothing is public. The next Reels wait.",
   invalid_reel: "Instagram does not accept this file. Nothing is public. The next Reels wait.",
   reel_not_accepted: "Instagram does not accept a clip like this.",
+  invalid_short: "YouTube does not take this file as a Short. Nothing is public. The next Shorts wait.",
   already_posted: "Instagram says that the first try is already public, so Clipr did not post it again.",
   not_published: "Instagram says that this Reel was never posted. Its private upload has expired.",
   owner_confirmed: "You confirmed that this Reel is on Instagram.",
@@ -190,7 +191,7 @@ function Entry({ entry, refresh }) {
     </header>
     <div className="queue-tracks">
       <section>
-        <h3>{clip ? "Copy for Instagram" : "Clip processing"}</h3>
+        <h3>{clip ? "Copy of the clip" : "Clip processing"}</h3>
         <p className="queue-status">{clip && processing_state === "completed" ? "Ready" : stateLabel(processing_state)}</p>
         {source && <p>{source.part ? `Only ${source.part} of the video` : "The whole video"}</p>}
         {position != null && <p>Position {position} in the processing queue</p>}

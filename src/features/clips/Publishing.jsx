@@ -17,15 +17,31 @@ const reasons = {
   unconfirmed_publication: "Waiting for confirmation. Check status before taking further action.",
 };
 
-export function ReelCaptionFields({ text, blank, onText, onBlank, number }) {
+export function ReelCaptionFields({ text, blank, onText, onBlank, number, label = "Reel caption" }) {
   const captionId = useId();
   return <>
-    <label htmlFor={captionId}>{number ? `Clip ${number} caption` : "Reel caption"}</label>
+    <label htmlFor={captionId}>{number ? `Clip ${number} caption` : label}</label>
     <textarea id={captionId} name="reel_caption" data-caption={number || 1} rows={number ? 3 : 4} value={text} disabled={blank}
       onChange={event => onText(event.target.value)} />
     <label className="pub-check"><input type="checkbox" checked={blank}
       onChange={event => onBlank(event.target.checked)} />{number ? `Post clip ${number} without a caption` : "Post without a caption"}</label>
   </>;
+}
+
+/** What YouTube asks about every Short. */
+export function ShortFields({ short, onChange, lacks, hint }) {
+  return <div className="pub-fields">
+    <label>YouTube visibility<select name="post-visibility" value={short.visibility} onChange={event => onChange({ visibility: event.target.value })}>
+      <option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option>
+    </select></label>
+    <div><label>Made for kids?<select name="post-kids" aria-invalid={lacks("[name=post-kids]") || undefined} value={short.kids} onChange={event => onChange({ kids: event.target.value })}>
+      <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
+    </select></label>{hint("[name=post-kids]")}</div>
+    <div><label>Realistic altered or synthetic media?<select name="post-synthetic" aria-invalid={lacks("[name=post-synthetic]") || undefined} value={short.synthetic}
+      onChange={event => onChange({ synthetic: event.target.value })}>
+      <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
+    </select></label>{hint("[name=post-synthetic]")}</div>
+  </div>;
 }
 
 /** `source` is the video and `site` its name. `problem` is what the rest of the form still lacks, and `onPoint` goes there. */
@@ -126,18 +142,7 @@ export function InstagramQueueOptions({ source, site, maxClips, confirmed, onCon
     {hint("[name=post-destination]")}
     {accounts.data && !channel && <p>To post Shorts, <a className="project-back" href="/api/v1/publishing/youtube/setup">connect
       your YouTube channel</a>, then refresh the accounts.</p>}
-    {toYouTube && <div className="pub-fields">
-      <label>YouTube visibility<select value={short.visibility} onChange={event => updateShort({ visibility: event.target.value })}>
-        <option value="public">Public</option><option value="unlisted">Unlisted</option><option value="private">Private</option>
-      </select></label>
-      <div><label>Made for kids?<select name="post-kids" aria-invalid={lacks("[name=post-kids]") || undefined} value={short.kids} onChange={event => updateShort({ kids: event.target.value })}>
-        <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
-      </select></label>{hint("[name=post-kids]")}</div>
-      <div><label>Realistic altered or synthetic media?<select name="post-synthetic" aria-invalid={lacks("[name=post-synthetic]") || undefined} value={short.synthetic}
-        onChange={event => updateShort({ synthetic: event.target.value })}>
-        <option disabled value="">Choose an answer</option><option value="no">No</option><option value="yes">Yes</option>
-      </select></label>{hint("[name=post-synthetic]")}</div>
-    </div>}
+    {toYouTube && <ShortFields short={short} onChange={updateShort} lacks={lacks} hint={hint} />}
     <p>{toInstagram && "Public Reels · "}one hour apart on each account</p>
     {toYouTube && <p>Each Short uses its clip’s own title. The caption below becomes its description.</p>}
     {maxClips > 1 && <label className="pub-check"><input type="checkbox" checked={numbered}

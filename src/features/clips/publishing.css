@@ -80,6 +80,7 @@
 .queue-entry > .project-notice, .queue-entry > p { margin-inline: 18px; }
 .post-clip { margin: 14px 0 20px; padding-block: 10px; border-block: 1px solid var(--project-rule); }
 .post-clip fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.post-title { margin-block: 14px; }
 .post-clip button[type="submit"] { margin-block-start: 12px; }
 .post-clip .post-account { color: var(--project-text); }
 .post-repeat, .queue-question { margin: 12px 0; padding: 10px 12px; border-inline-start: 2px solid #ffb894; background: var(--project-surface); }

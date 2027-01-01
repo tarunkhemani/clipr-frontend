@@ -1482,6 +1482,7 @@ export default {
     },
     "ClipPostCheck": {
       "additionalProperties": false,
+      "description": "What the owner has to know before posting. Everything outside `youtube` is about Instagram.",
       "properties": {
         "state": {
           "enum": [
@@ -1543,6 +1544,17 @@ export default {
           ],
           "default": null,
           "title": "Next Slot"
+        },
+        "youtube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortPostCheck"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1578,21 +1590,39 @@ export default {
           "$ref": "#/$defs/InstagramConsent"
         },
         "similar_version": {
-          "pattern": "^[0-9a-f]{64}$",
-          "title": "Similar Version",
-          "type": "string"
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Similar Version"
         },
         "repeat_confirmed": {
           "default": false,
           "title": "Repeat Confirmed",
           "type": "boolean"
+        },
+        "youtube": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ShortPost"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
         "media_asset_id",
         "idempotency_key",
-        "consent",
-        "similar_version"
+        "consent"
       ],
       "title": "ClipPostRequest",
       "type": "object"
@@ -7481,6 +7511,88 @@ export default {
         "timeline"
       ],
       "title": "SequenceItem",
+      "type": "object"
+    },
+    "ShortPost": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "similar_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Similar Version",
+          "type": "string"
+        },
+        "repeat_confirmed": {
+          "default": false,
+          "title": "Repeat Confirmed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "title",
+        "similar_version"
+      ],
+      "title": "ShortPost",
+      "type": "object"
+    },
+    "ShortPostCheck": {
+      "additionalProperties": false,
+      "description": "The same answers for YouTube Shorts.",
+      "properties": {
+        "problem": {
+          "anyOf": [
+            {
+              "enum": [
+                "too_long",
+                "no_sound",
+                "not_vertical",
+                "expired"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Problem"
+        },
+        "similar": {
+          "items": {
+            "$ref": "#/$defs/SimilarPost"
+          },
+          "title": "Similar",
+          "type": "array"
+        },
+        "similar_version": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Similar Version",
+          "type": "string"
+        },
+        "next_slot": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Next Slot"
+        }
+      },
+      "required": [
+        "similar",
+        "similar_version"
+      ],
+      "title": "ShortPostCheck",
       "type": "object"
     },
     "SimilarPost": {

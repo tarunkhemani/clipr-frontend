@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
-import { answers, forPlatform, postProblem, similarText } from "./features/clips/clipPosts.js";
+import { answers, forPlatform, notReady, placeProblem, postMissing, similarText, startTitle, titleProblem } from "./features/clips/clipPosts.js";
 import { entrySource, fitsDescription, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
 
 function fields() {
@@ -120,11 +120,49 @@ test("only the same publishing consent reuses a retry key, with no text or accou
   assert.equal(requests[3].publishing, undefined);
 });
 
-test("a clip is offered for posting only when the shown version is ready and Instagram takes it", () => {
-  assert.equal(postProblem({ state: "ready" }), null);
-  assert.match(postProblem({ state: "running" }), /still being made/u);
-  assert.match(postProblem({ state: "unscheduled" }), /no MP4 yet/u);
-  assert.match(postProblem({ state: "ready", problem: "too_short" }), /at least 3 seconds/u);
+test("a clip is offered for posting only when the shown version is ready and the chosen place takes it", () => {
+  assert.equal(notReady({ state: "ready" }), null);
+  assert.match(notReady({ state: "running" }), /still being made/u);
+  assert.match(notReady({ state: "unscheduled" }), /no MP4 yet/u);
+  const check = { problem: "too_short", youtube: { problem: "not_vertical" } };
+  assert.match(placeProblem(check, "instagram"), /at least 3 seconds/u);
+  assert.match(placeProblem(check, "youtube"), /vertical or square/u);
+  assert.equal(placeProblem({ problem: null, youtube: {} }, "youtube"), null);
+});
+
+test("a Short gets a title that YouTube takes", () => {
+  assert.equal(startTitle(" Who <won>\nthe race? "), "Who won the race?");
+  assert.equal(startTitle("x".repeat(120)).length, 100);
+  assert.equal(startTitle("🏁".repeat(60)), "🏁".repeat(50));
+  for (const title of ["Who won? 🏁", "x".repeat(100), "🏁".repeat(50)]) assert.equal(titleProblem(title), null);
+  for (const [title, text] of [[" ", /Write a title/], ["x".repeat(101), /It has 101/], ["🏁".repeat(51), /It has 102/], ["a<b", /angle brackets/]]) assert.match(titleProblem(title), text);
+});
+
+test("the first missing answer for one clip is named, separately for each place", () => {
+  const seen = (version, count = 0, problem = null) => ({ problem, similar: Array(count).fill({}), similar_version: version });
+  const check = { ...seen("one"), youtube: seen("two") }, accounts = { instagram: {}, youtube: {} };
+  const caption = text => { try { return { text, metadata: reelCaption(text, false) }; } catch (error) { return { text, error: text && error.message }; } };
+  const good = { check, ...accounts, destination: "both", short: { kids: "no", synthetic: "no" }, title: "Title", again: {}, captions: [caption("Hi")], rights: true };
+  const missing = change => postMissing({ ...good, ...change });
+  const twice = { ...seen("one", 1), youtube: seen("two", 2) };
+  assert.equal(missing({}), null);
+  for (const [change, find, text] of [
+    [{ loading: true }, "[name=post-destination]", /being checked/], [{ youtube: undefined }, "[name=post-destination]", /Connect your YouTube channel/],
+    [{ check: { ...check, youtube: seen("two", 0, "too_long") } }, "[name=post-destination]", /shorter than 3 minutes. Choose only the other place/],
+    [{ check: { ...seen("one", 0, "expired"), youtube: seen("two", 0, "expired") } }, "[name=post-destination]", /from the saved video.$/],
+    [{ check: twice }, "[name=again-instagram]", /on Instagram a second time/], [{ check: twice, again: { instagram: "one" } }, "[name=again-youtube]", /on YouTube a second time/],
+    [{ check: twice, again: { instagram: "one", youtube: "older" } }, "[name=again-youtube]", /YouTube/],
+    [{ short: { kids: "", synthetic: "" }, title: "" }, "[name=post-kids]", /this Short is made for kids/], [{ short: { kids: "no", synthetic: "" } }, "[name=post-synthetic]", /this Short shows/],
+    [{ title: "", captions: [caption("")] }, "[name=post-title]", /Write a title/], [{ captions: [caption("")], rights: false }, "[data-caption='1']", /Write a caption/],
+    [{ rights: false }, "[name=post-rights]", /publish this clip/],
+  ]) {
+    const problem = missing(change);
+    assert.equal(problem?.find, find);
+    assert.match(problem.text, text);
+  }
+  // Earlier Shorts, a Short's problems and its title do not matter for Instagram, and the other way round.
+  assert.equal(missing({ destination: "instagram", title: "", youtube: undefined, check: { ...check, youtube: seen("two", 1, "too_long") } }), null);
+  assert.equal(missing({ destination: "youtube", instagram: undefined, check: { ...seen("one", 1, "too_short"), youtube: seen("two") } }), null);
 });
 
 test("earlier posts of the same moment are named, and every answer that changes something asks first", () => {
@@ -135,6 +173,8 @@ test("earlier posts of the same moment are named, and every answer that changes 
   const check = { state: "ready", media_asset_id: "a".repeat(32), similar_version: "b".repeat(64),
     similar: [{ ...post, state: "scheduled" }], next_slot: post.at };
   assert.equal(checked("ClipPostCheck", check), check);
+  const both = { ...check, youtube: { similar: [], similar_version: "c".repeat(64), problem: "not_vertical" } };
+  assert.equal(checked("ClipPostCheck", both), both);
   assert.throws(() => checked("ClipPostCheck", { ...check, similar: [{ ...post, state: "gone" }] }));
 });
 
