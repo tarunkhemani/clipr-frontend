@@ -139,6 +139,36 @@ export function queueMissing({ loading, error, destination, instagram, youtube, 
   return rights ? null : at("[name=post-rights]", "Confirm that you have the rights to publish clips from this video.");
 }
 
+const names = { instagram: "Instagram", youtube: "YouTube" };
+const settled = ["published", "failed", "cancelled", "needs_review"];
+// A refused Short goes out at its next attempt, when that is later than its planned time.
+const dueAt = ({ state, scheduled_at, next_attempt }) => state === "retrying" && Date.parse(next_attempt) > Date.parse(scheduled_at) ? next_attempt : scheduled_at;
+
+/** The next post on each account of a link, as text: one time while they share it, otherwise each with its own. */
+export function nextPosts(reels, show) {
+  const next = {};
+  for (const reel of reels) {
+    const due = dueAt(reel);
+    if (!settled.includes(reel.state) && !(Date.parse(next[reel.platform]) <= Date.parse(due))) next[reel.platform] = due;
+  }
+  const places = Object.keys(names).filter(place => next[place]);
+  if (!places.length) return null;
+  return new Set(places.map(place => Date.parse(next[place]))).size === 1 ? `Next post at ${show(next[places[0]])}`
+    : places.map(place => `Next on ${names[place]} at ${show(next[place])}`).join(" · ");
+}
+
+/** What to say above the queue while YouTube refuses uploads, or null. */
+export function youtubeLimit(entries, show) {
+  const posts = entries.flatMap(entry => entry.account_connected ? entry.reels : []);
+  const tries = posts.filter(post => post.platform === "youtube" && post.state === "retrying" && post.reason === "quota_exhausted" && post.next_attempt)
+    .map(post => post.next_attempt).sort((a, b) => Date.parse(a) - Date.parse(b));
+  if (!tries.length) return null;
+  const reels = posts.filter(post => post.platform === "instagram").map(post => post.state);
+  // A Reel that needs an answer holds up the others.
+  const goesOn = !reels.includes("needs_review") && reels.some(state => !settled.includes(state) && state !== "paused");
+  return `YouTube’s limit is reached, next try at ${show(tries[0])}.${goesOn ? " Instagram continues." : ""}`;
+}
+
 const siteNames = { youtube: "YouTube", twitch: "Twitch", kick: "Kick" };
 
 /** What a queue entry was made from. Entries for a whole YouTube video only carry its ID. */

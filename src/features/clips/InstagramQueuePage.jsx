@@ -6,7 +6,7 @@ import { RouteLink } from "../projects/RouteLink.jsx";
 import { formatSlot } from "./publishing.js";
 import { NumberedCaptions, ReelCaptionFields } from "./Publishing.jsx";
 import { answers, forPlatform, similarText, titleProblem } from "./clipPosts.js";
-import { captionText, entrySource, fitsDescription, hasWritten, instagramApi, ownerRead, reelCaption, reelPermalink, shortLink } from "./instagramQueue.js";
+import { captionText, entrySource, fitsDescription, hasWritten, instagramApi, nextPosts, ownerRead, reelCaption, reelPermalink, shortLink, youtubeLimit } from "./instagramQueue.js";
 import "./publishing.css";
 
 const stateLabels = {
@@ -42,6 +42,7 @@ const reasons = {
   no_final_clips: "There were no eligible finished clips.",
   visibility_mismatch: "YouTube did not apply the visibility you approved. Check the video in YouTube Studio.",
   quota_exhausted: "YouTube’s upload limit is reached. Clipr will try again later.",
+  youtube_limit: "YouTube’s limit left no room in time, so Clipr left out what did not fit. The other posts go on.",
   upload_unconfirmed: "The YouTube upload could not be confirmed. Check YouTube Studio before posting it again.",
   no_candidates: "Clipr found no eligible clips.",
   unconfirmed_publication: "Instagram gave no clear answer, so Clipr does not know whether this Reel is public. The next Reels wait.",
@@ -78,7 +79,7 @@ function Reel({ item, mutate }) {
     .then(sent => { if (sent) setQuestion(null); });
   return <li className="queue-reel">
     <div className="pub-row"><strong>Clip {item.clip_number} · {youtube ? "YouTube Short" : "Instagram Reel"}</strong>
-      <span>{item.in_flight && item.state !== "needs_review" ? "Publishing request in flight" : stateLabel(item.state)}</span></div>
+      <span>{item.in_flight && item.state !== "needs_review" ? "Publishing request in flight" : item.reason === "youtube_limit" ? "Left out" : stateLabel(item.state)}</span></div>
     <dl className="queue-times">
       <div><dt>Planned</dt><dd>{time(item.scheduled_at)}</dd></div>
       <div><dt>Published</dt><dd>{time(item.published_at)}</dd></div>
@@ -181,8 +182,7 @@ function Entry({ entry, refresh }) {
     busy,
   };
   const published = reels.filter(reel => reel.state === "published").length;
-  const next = reels.filter(reel => !["published", "failed", "cancelled", "needs_review"].includes(reel.state))
-    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at))[0];
+  const next = nextPosts(reels, time);
   const waiting = ["waiting", "waiting_storage", "waiting_capacity", "needs_original"].includes(receipt.state);
   return <article className="queue-entry" aria-labelledby={`queue-link-${sequence}`}>
     <header className="queue-entry-header">
@@ -210,7 +210,7 @@ function Entry({ entry, refresh }) {
       <section>
         <h3>{[receipt.consent.account && "Instagram Reels", receipt.consent.youtube && "YouTube Shorts"].filter(Boolean).join(" and ")}</h3>
         <p className="queue-status">{stateLabel(reel_state)}</p>
-        <p>{published} published{next && ` · Next post at ${time(next.scheduled_at)}`}</p>
+        <p>{published} published{next && ` · ${next}`}</p>
         {!entry.account_connected && <p className="pub-reason">Reconnect the original account.
           {receipt.consent.account && <>{" "}<a className="project-back" href="/api/v1/publishing/instagram/setup">Instagram setup</a></>}
           {receipt.consent.youtube && <>{" "}<a className="project-back" href="/api/v1/publishing/youtube/setup">YouTube setup</a></>}</p>}
@@ -256,6 +256,7 @@ function QueueList({ before, showBefore, publicPosting }) {
     const interval = setInterval(() => { if (!document.hidden) refresh(); }, 5000);
     return () => clearInterval(interval);
   }, [data?.length, error, refresh]);
+  const limit = publicPosting && data && youtubeLimit(data, time);
   const renewal = issue?.status === 401 || issue?.status === 403;
   return <>
     <div className="pub-row queue-toolbar">
@@ -265,6 +266,7 @@ function QueueList({ before, showBefore, publicPosting }) {
     </div>
     {loading && !data && <p role="status">Opening the owner queue…</p>}
     {error && <p role="alert">{error}</p>}
+    {!renewal && limit && <p className="queue-limit" role="status">{limit}</p>}
     {!renewal && data && (data.length ? <div className="queue-entries">{data.map(entry =>
       <Entry key={entry.receipt.sequence} entry={entry} refresh={refresh} />)}</div>
       : <p>{before ? "No older links." : "Nothing is queued yet."}</p>)}

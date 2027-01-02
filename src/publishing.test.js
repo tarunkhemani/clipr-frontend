@@ -4,7 +4,7 @@ import { checked } from "./projectClient.js";
 import { createJobClient } from "./jobClient.js";
 import { batchRequest, fromIndia, previewSlots, toIndia } from "./features/clips/publishing.js";
 import { answers, forPlatform, notReady, placeProblem, postMissing, similarText, startTitle, titleProblem } from "./features/clips/clipPosts.js";
-import { captionText, chosenCaption, cleanHashtags, entrySource, fitsDescription, hasWritten, keepHashtags, lastHashtags, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink } from "./features/clips/instagramQueue.js";
+import { captionText, chosenCaption, cleanHashtags, entrySource, fitsDescription, hasWritten, keepHashtags, lastHashtags, nextPosts, queueDestinations, queueMissing, reelCaption, reelPermalink, shortLink, youtubeLimit } from "./features/clips/instagramQueue.js";
 
 function fields() {
   const data = new FormData();
@@ -303,4 +303,33 @@ test("a queue entry shows its site, link and part", () => {
   assert.equal(entrySource({ video_id: "AbCdEfGhI_1", source: { site: "youtube", url: "https://www.youtube.com/watch?v=AbCdEfGhI_1", start_seconds: 5, end_seconds: 9 } }).label, "AbCdEfGhI_1");
   // Nothing but a known video address becomes a link.
   assert.equal(entrySource({ video_id: "twitch:1", source: { site: "twitch", url: "javascript:alert(1)" } }).url, null);
+});
+
+const at = hour => `2027-01-02T${hour}:00Z`, clock = value => value.slice(11, 16);
+const post = (platform, state, due, more) => ({ platform, state, reason: null, scheduled_at: at(due), next_attempt: null, ...more });
+const refused = (due, next = due) => post("youtube", "retrying", due, { reason: "quota_exhausted", next_attempt: at(next) });
+
+test("the queue shows one time while the accounts share it, and each its own when they do not", () => {
+  const next = (...reels) => nextPosts(reels, clock);
+  assert.equal(next(post("instagram", "queued", "09:26"), post("youtube", "queued", "09:26")), "Next post at 09:26");
+  assert.equal(next(post("youtube", "queued", "17:19"), post("youtube", "queued", "16:19")), "Next post at 16:19");
+  assert.equal(next(refused("16:19"), post("instagram", "published", "08:26"), post("instagram", "queued", "10:26"), post("instagram", "queued", "09:26")),
+    "Next on Instagram at 09:26 · Next on YouTube at 16:19");
+  assert.equal(next(refused("08:26", "16:19")), "Next post at 16:19");
+  assert.equal(next(refused("16:19", "08:26")), "Next post at 16:19");
+  for (const state of ["published", "failed", "cancelled", "needs_review"]) assert.equal(next(post("youtube", state, "09:26")), null);
+  assert.equal(next(), null);
+});
+
+test("a YouTube limit is said once, with the next try, and Instagram is only said to continue when it does", () => {
+  const entry = (reels, account_connected = true) => ({ account_connected, reels }), said = (...entries) => youtubeLimit(entries, clock);
+  const limited = "YouTube’s limit is reached, next try at 16:19.";
+  assert.equal(said(entry([refused("16:19")]), entry([post("instagram", "queued", "09:26")])), `${limited} Instagram continues.`);
+  assert.equal(said(entry([refused("20:00"), refused("08:26", "16:19")])), limited);
+  for (const state of ["published", "paused", "needs_review"]) assert.equal(said(entry([refused("16:19"), post("instagram", state, "09:26")])), limited);
+  assert.equal(said(entry([refused("16:19"), post("instagram", "needs_review", "09:26"), post("instagram", "queued", "10:26")])), limited);
+  assert.equal(said(entry([refused("16:19")], false)), null);
+  assert.equal(said(entry([post("youtube", "queued", "16:19"), post("youtube", "retrying", "16:19", { reason: "provider_unavailable", next_attempt: at("16:20") }),
+    post("youtube", "failed", "16:19", { reason: "youtube_limit" })])), null);
+  assert.equal(said(), null);
 });
